@@ -233,6 +233,7 @@ export function ProductFormModal({
                 navigate(`/products/${saved.id}/variants`, {
                     state: {
                         notice: `${message} ${result.created} variantes criadas. Agora lance o estoque de cada uma.`,
+                        openBulk: true,
                     },
                 })
                 return
@@ -329,7 +330,7 @@ export function ProductFormModal({
                             <p className="text-xs text-slate-500">
                                 {!product
                                     ? hasDraft
-                                        ? `${draftCount} variantes: ${draftSummary}. O estoque você lança em cada uma depois de salvar.`
+                                        ? `${draftCount} variantes: ${draftSummary}. Depois de salvar, você lança o estoque de todas de uma vez.`
                                         : "Tamanho, cor, sabor... Escolha agora e o produto já nasce com todas as combinações."
                                     : hasNoVariations(product)
                                       ? "Este produto ainda não tem variações."

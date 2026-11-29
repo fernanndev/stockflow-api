@@ -1,10 +1,11 @@
 import { useEffect, useState, type FormEvent } from "react"
-import { Link, useLocation, useParams } from "react-router-dom"
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom"
 
 import { getProducts } from "../api/products"
 import { deleteVariation, updateVariation } from "../api/variations"
 import { getVariationTypes } from "../api/variationTypes"
 
+import { BulkStockModal } from "../components/BulkStockModal"
 import { ConfirmDialog } from "../components/ConfirmDialog"
 import { Icon } from "../components/Icon"
 import { Modal } from "../components/Modal"
@@ -101,6 +102,7 @@ export function ProductVariantsPage() {
     const { productId } = useParams()
     const id = Number(productId)
     const location = useLocation()
+    const navigate = useNavigate()
 
     const [product, setProduct] = useState<Product | null>(null)
     const [types, setTypes] = useState<VariationType[]>([])
@@ -120,6 +122,7 @@ export function ProductVariantsPage() {
     const [variationToRemove, setVariationToRemove] = useState<Variation | null>(null)
     const [showGenerator, setShowGenerator] = useState(false)
     const [showLots, setShowLots] = useState(false)
+    const [showBulk, setShowBulk] = useState(false)
 
     const { notice, showNotice } = useNotice()
 
@@ -152,6 +155,17 @@ export function ProductVariantsPage() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [])
 
+    // right after a product is registered with its variations, the stock entry opens by itself
+    useEffect(() => {
+        if (!loaded || !product) return
+
+        if ((location.state as { openBulk?: boolean } | null)?.openBulk) {
+            setShowBulk(true)
+            navigate(location.pathname, { replace: true, state: null })
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [loaded, product])
+
     // a click anywhere else closes the "..." menu of a row
     useEffect(() => {
         if (menuId === null) return
@@ -168,6 +182,7 @@ export function ProductVariantsPage() {
         setEntryVariation(null)
         setBarcodeVariation(null)
         setShowGenerator(false)
+        setShowBulk(false)
         await loadData()
         showNotice(message)
     }
@@ -346,6 +361,15 @@ export function ProductVariantsPage() {
 
     const filterOptions = usedTypes.flatMap((type) => type.options)
 
+    // what can receive stock: the real variations (the empty default one only gets in the way)
+    const bulkVariations = variations.filter(
+        (variation) =>
+            isTyped(variation) ||
+            typed.length === 0 ||
+            variation.name !== DEFAULT_VARIATION_NAME ||
+            variation.stock_quantity > 0,
+    )
+
     return (
         <div className="mx-auto max-w-6xl px-4 py-6 sm:px-8 sm:py-8">
             <Link
@@ -366,6 +390,11 @@ export function ProductVariantsPage() {
                 </div>
 
                 <div className="flex flex-wrap gap-2">
+                    {variations.length > 1 && (
+                        <button onClick={() => setShowBulk(true)} className="btn btn-primary">
+                            Lançar estoque
+                        </button>
+                    )}
                     <button onClick={() => setShowLots(true)} className="btn btn-secondary">
                         Lotes
                     </button>
@@ -634,6 +663,18 @@ export function ProductVariantsPage() {
                     types={types}
                     onClose={() => setShowGenerator(false)}
                     onTypesChanged={async () => setTypes(await getVariationTypes())}
+                    onDone={handleChanged}
+                />
+            )}
+
+            {showBulk && (
+                <BulkStockModal
+                    product={product}
+                    types={types}
+                    variations={bulkVariations}
+                    gridTypes={canGrid ? [usedTypes[0], usedTypes[1]] : null}
+                    onClose={() => setShowBulk(false)}
+                    onRefresh={loadData}
                     onDone={handleChanged}
                 />
             )}
