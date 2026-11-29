@@ -14,6 +14,8 @@ import { ResultPage } from "./pages/ResultPage"
 import { StoreSettingsPage } from "./pages/StoreSettingsPage"
 import { ChangePasswordPage } from "./pages/ChangePasswordPage"
 import { VariationTypesPage } from "./pages/VariationTypesPage"
+import { ProductVariantsPage } from "./pages/ProductVariantsPage"
+import { ConvertVariationsPage } from "./pages/ConvertVariationsPage"
 
 function App() {
   return (
@@ -26,6 +28,8 @@ function App() {
           <Route path="/categories" element={<CategoriesPage />} />
           <Route path="/products" element={<ProductsPage />} />
           <Route path="/variation-types" element={<VariationTypesPage />} />
+          <Route path="/products/:productId/variants" element={<ProductVariantsPage />} />
+          <Route path="/products/:productId/convert" element={<ConvertVariationsPage />} />
           <Route path="/stock-movements" element={<StockMovementsPage />} />
           <Route path="/packagings" element={<PackagingsPage />} />
           <Route path="/sales" element={<SalesPage />} />

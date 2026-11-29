@@ -1,0 +1,711 @@
+import { useEffect, useState, type FormEvent } from "react"
+
+import {
+    generateVariations,
+    previewGeneration,
+    type GenerationSelection,
+} from "../api/variations"
+import {
+    addVariationOption,
+    createVariationType,
+} from "../api/variationTypes"
+
+import type { GenerationPreview, Product, VariationType } from "../types"
+import { variationErrorMessage } from "../utils/variationErrors"
+import { HARD_LIMIT, SOFT_LIMIT, typesInUse } from "../utils/variations"
+
+import { Icon } from "./Icon"
+import { Modal } from "./Modal"
+import { OptionDot } from "./OptionDot"
+import { Spinner } from "./Spinner"
+
+interface VariationGeneratorModalProps {
+    product: Product
+    // the types of the store (the screen reloads them when one is created here)
+    types: VariationType[]
+    onClose: () => void
+    onTypesChanged: () => Promise<void>
+    onDone: (message: string) => Promise<void>
+}
+
+type Step = 1 | 2 | 3
+
+const chipClass = (selected: boolean) =>
+    `inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-sm font-medium transition ${
+        selected
+            ? "border-brand-700 bg-brand-700 text-white"
+            : "border-slate-300 bg-surface text-slate-700 hover:border-slate-400"
+    }`
+
+export function VariationGeneratorModal({
+    product,
+    types,
+    onClose,
+    onTypesChanged,
+    onDone,
+}: VariationGeneratorModalProps) {
+    // a product that already has typed variations is being extended, not started
+    const [inUse] = useState(() => typesInUse(product.variations, types))
+    const editMode = inUse.length > 0
+
+    const [step, setStep] = useState<Step>(editMode ? 2 : 1)
+    const [selectedTypes, setSelectedTypes] = useState<number[]>(() => inUse.map((type) => type.id))
+    // type id -> ids of the options chosen for this product
+    const [selected, setSelected] = useState<Record<number, number[]>>(() =>
+        Object.fromEntries(inUse.map((type) => [type.id, type.options.map((option) => option.id)])),
+    )
+    const [activeTypeId, setActiveTypeId] = useState<number | null>(inUse[0]?.id ?? null)
+
+    const [showNewType, setShowNewType] = useState(false)
+    const [newTypeName, setNewTypeName] = useState("")
+    const [newTypeOptions, setNewTypeOptions] = useState("")
+    const [newOptionName, setNewOptionName] = useState("")
+
+    const [preview, setPreview] = useState<GenerationPreview | null>(null)
+    const [previewing, setPreviewing] = useState(false)
+    const [creating, setCreating] = useState(false)
+    const [busy, setBusy] = useState(false)
+    const [error, setError] = useState<string | null>(null)
+
+    // the chosen types, in the order the names use (the type created first comes first)
+    const chosenTypes = types
+        .filter((type) => selectedTypes.includes(type.id))
+        .sort((a, b) => a.id - b.id)
+
+    function chosenOptionIds(type: VariationType): number[] {
+        return type.options
+            .filter((option) => selected[type.id]?.includes(option.id))
+            .map((option) => option.id)
+    }
+
+    const selection: GenerationSelection[] = chosenTypes.map((type) => ({
+        type_id: type.id,
+        option_ids: chosenOptionIds(type),
+    }))
+
+    const combos =
+        selection.length === 0
+            ? 0
+            : selection.reduce((total, item) => total * item.option_ids.length, 1)
+
+    const overLimit = combos > HARD_LIMIT
+    const selectionKey = JSON.stringify(selection)
+
+    const activeType = chosenTypes.find((type) => type.id === activeTypeId) ?? chosenTypes[0] ?? null
+
+    // the summary asks the API what would happen, so "already exist" is never a guess
+    useEffect(() => {
+        if (step !== 3 || combos === 0 || overLimit) {
+            setPreview(null)
+            return
+        }
+
+        let cancelled = false
+        setPreviewing(true)
+
+        previewGeneration(product.id, JSON.parse(selectionKey) as GenerationSelection[])
+            .then((result) => {
+                if (cancelled) return
+                setPreview(result)
+                setError(null)
+            })
+            .catch((e) => {
+                if (cancelled) return
+                setError(variationErrorMessage(e, "Não foi possível calcular as variantes."))
+            })
+            .finally(() => {
+                if (!cancelled) setPreviewing(false)
+            })
+
+        return () => {
+            cancelled = true
+        }
+    }, [step, selectionKey, combos, overLimit, product.id])
+
+    function toggleType(typeId: number) {
+        setSelectedTypes((current) =>
+            current.includes(typeId) ? current.filter((id) => id !== typeId) : [...current, typeId],
+        )
+
+        // a type picked for the first time starts with all its options marked
+        if (!selected[typeId]) {
+            const type = types.find((item) => item.id === typeId)
+            setSelected((current) => ({
+                ...current,
+                [typeId]: type?.options.map((option) => option.id) ?? [],
+            }))
+        }
+    }
+
+    function toggleOption(typeId: number, optionId: number) {
+        setSelected((current) => {
+            const list = current[typeId] ?? []
+
+            return {
+                ...current,
+                [typeId]: list.includes(optionId)
+                    ? list.filter((id) => id !== optionId)
+                    : [...list, optionId],
+            }
+        })
+    }
+
+    function setAll(type: VariationType, marked: boolean) {
+        setSelected((current) => ({
+            ...current,
+            [type.id]: marked ? type.options.map((option) => option.id) : [],
+        }))
+    }
+
+    async function handleCreateType(event: FormEvent) {
+        event.preventDefault()
+        setError(null)
+
+        const name = newTypeName.trim()
+
+        if (!name) {
+            setError("Dê um nome ao tipo.")
+            return
+        }
+
+        const options = newTypeOptions
+            .split(",")
+            .map((item) => item.trim())
+            .filter(Boolean)
+
+        setBusy(true)
+
+        try {
+            const created = await createVariationType(name, options)
+            await onTypesChanged()
+
+            setSelectedTypes((current) => [...current, created.id])
+            setSelected((current) => ({
+                ...current,
+                [created.id]: created.options.map((option) => option.id),
+            }))
+            setActiveTypeId(created.id)
+            setShowNewType(false)
+            setNewTypeName("")
+            setNewTypeOptions("")
+        } catch (e) {
+            setError(variationErrorMessage(e, "Não foi possível criar o tipo."))
+        } finally {
+            setBusy(false)
+        }
+    }
+
+    async function handleAddOption(event: FormEvent) {
+        event.preventDefault()
+
+        const name = newOptionName.trim()
+
+        if (!activeType || !name) return
+
+        setError(null)
+        setBusy(true)
+
+        try {
+            const created = await addVariationOption(activeType.id, name)
+            await onTypesChanged()
+
+            // the option the user just typed is meant for this product
+            setSelected((current) => ({
+                ...current,
+                [activeType.id]: [...(current[activeType.id] ?? []), created.id],
+            }))
+            setNewOptionName("")
+        } catch (e) {
+            setError(variationErrorMessage(e, "Não foi possível adicionar a opção."))
+        } finally {
+            setBusy(false)
+        }
+    }
+
+    function goTo(next: Step) {
+        setError(null)
+
+        if (next === 2 && !chosenTypes.some((type) => type.id === activeTypeId)) {
+            setActiveTypeId(chosenTypes[0]?.id ?? null)
+        }
+
+        setStep(next)
+    }
+
+    async function handleCreate() {
+        setError(null)
+        setCreating(true)
+
+        try {
+            const result = await generateVariations(product.id, selection)
+
+            const parts = [
+                `${result.created} ${result.created === 1 ? "variante criada" : "variantes criadas"}.`,
+            ]
+
+            if (result.skipped > 0) parts.push(`${result.skipped} já existiam e não mudaram.`)
+            if (result.removed_default) parts.push('A variação "Padrão", vazia, foi removida.')
+
+            await onDone(parts.join(" "))
+        } catch (e) {
+            setCreating(false)
+            setError(variationErrorMessage(e, "Não foi possível criar as variantes."))
+        }
+    }
+
+    const toCreate = preview?.to_create ?? combos
+    const existing = preview?.existing ?? 0
+    const nothingNew = preview !== null && preview.to_create === 0
+
+    let title = editMode ? "Adicionar tipo ou opção" : "Adicionar variações"
+
+    if (step === 1) title = "Quais tipos este produto tem?"
+    if (step === 2) title = "Quais opções valem para este produto?"
+    if (step === 3) {
+        title = nothingNew
+            ? "Nada novo para criar"
+            : editMode || existing > 0
+              ? `Criar ${toCreate} ${toCreate === 1 ? "nova variante" : "novas variantes"}?`
+              : `Vamos criar ${combos} variantes?`
+    }
+
+    if (creating) {
+        return (
+            <Modal open title="Criando variantes" onClose={() => undefined} widthClass="max-w-md">
+                <div className="flex flex-col items-center gap-4 py-8 text-center">
+                    <Spinner />
+                    <p className="text-base font-semibold text-slate-900">
+                        Criando {toCreate} {toCreate === 1 ? "variante" : "variantes"}…
+                    </p>
+                    <p className="text-sm text-slate-500">Leva só um instante.</p>
+                </div>
+            </Modal>
+        )
+    }
+
+    return (
+        <Modal open title={title} onClose={onClose} widthClass="max-w-xl">
+            <div className="mb-4">
+                <p className="mb-1.5 text-xs font-medium text-slate-500">Passo {step} de 3</p>
+                <div className="flex gap-1.5" aria-hidden="true">
+                    {[1, 2, 3].map((item) => (
+                        <span
+                            key={item}
+                            className={`h-1 flex-1 rounded-full ${item <= step ? "bg-brand-700" : "bg-slate-200"}`}
+                        />
+                    ))}
+                </div>
+            </div>
+
+            <div className="space-y-4">
+                {step === 1 && (
+                    <>
+                        <p className="text-sm text-slate-500">
+                            Escolha um ou mais. Tamanho e Cor juntos é o mais comum.
+                        </p>
+
+                        <ul className="space-y-2">
+                            {types.map((type) => {
+                                const on = selectedTypes.includes(type.id)
+
+                                return (
+                                    <li key={type.id}>
+                                        <button
+                                            type="button"
+                                            aria-pressed={on}
+                                            onClick={() => toggleType(type.id)}
+                                            className={`flex min-h-16 w-full items-center gap-3 rounded-xl border p-3 text-left transition ${
+                                                on
+                                                    ? "border-brand-600 bg-brand-50"
+                                                    : "border-slate-200 bg-surface hover:border-slate-300"
+                                            }`}
+                                        >
+                                            <span
+                                                className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border-2 ${
+                                                    on
+                                                        ? "border-brand-700 bg-brand-700 text-white"
+                                                        : "border-slate-400"
+                                                }`}
+                                            >
+                                                {on && <Icon name="check" className="h-3.5 w-3.5" />}
+                                            </span>
+                                            <span className="min-w-0 flex-1">
+                                                <span className="block text-sm font-semibold text-slate-900">
+                                                    {type.name}
+                                                </span>
+                                                <span className="block truncate text-xs text-slate-500">
+                                                    {type.options
+                                                        .slice(0, 5)
+                                                        .map((option) => option.name)
+                                                        .join(", ")}
+                                                    {type.options.length > 5 ? "…" : ""}
+                                                    {type.options.length === 0 ? "Sem opções" : ""}
+                                                </span>
+                                            </span>
+                                            <span className="shrink-0 text-xs text-slate-500">
+                                                {type.options.length}{" "}
+                                                {type.options.length === 1 ? "opção" : "opções"}
+                                            </span>
+                                        </button>
+                                    </li>
+                                )
+                            })}
+                        </ul>
+
+                        {showNewType || types.length === 0 ? (
+                            <form
+                                onSubmit={handleCreateType}
+                                className="card space-y-3 p-4"
+                            >
+                                <div>
+                                    <label htmlFor="new-type-name" className="ui-label">
+                                        Nome do novo tipo
+                                    </label>
+                                    <input
+                                        id="new-type-name"
+                                        value={newTypeName}
+                                        onChange={(event) => setNewTypeName(event.target.value)}
+                                        maxLength={50}
+                                        placeholder="Ex.: Tamanho"
+                                        className="ui-input w-full"
+                                    />
+                                </div>
+                                <div>
+                                    <label htmlFor="new-type-options" className="ui-label">
+                                        Opções (separe por vírgula)
+                                    </label>
+                                    <input
+                                        id="new-type-options"
+                                        value={newTypeOptions}
+                                        onChange={(event) => setNewTypeOptions(event.target.value)}
+                                        placeholder="Ex.: P, M, G, GG"
+                                        className="ui-input w-full"
+                                    />
+                                </div>
+                                <div className="flex justify-end gap-3">
+                                    {types.length > 0 && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowNewType(false)}
+                                            className="btn btn-ghost"
+                                        >
+                                            Cancelar
+                                        </button>
+                                    )}
+                                    <button type="submit" disabled={busy} className="btn btn-primary">
+                                        Criar tipo
+                                    </button>
+                                </div>
+                            </form>
+                        ) : (
+                            <button
+                                type="button"
+                                onClick={() => setShowNewType(true)}
+                                className="btn btn-secondary"
+                            >
+                                <Icon name="plus" className="h-4 w-4" />
+                                Criar novo tipo
+                            </button>
+                        )}
+                    </>
+                )}
+
+                {step === 2 && activeType && (
+                    <>
+                        {chosenTypes.length > 1 && (
+                            <div
+                                role="tablist"
+                                aria-label="Tipos"
+                                className="inline-flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1"
+                            >
+                                {chosenTypes.map((type) => (
+                                    <button
+                                        key={type.id}
+                                        type="button"
+                                        role="tab"
+                                        aria-selected={type.id === activeType.id}
+                                        onClick={() => setActiveTypeId(type.id)}
+                                        className={`min-h-9 rounded-lg px-3 text-sm transition ${
+                                            type.id === activeType.id
+                                                ? "bg-surface font-semibold text-slate-900 shadow-xs"
+                                                : "font-medium text-slate-600"
+                                        }`}
+                                    >
+                                        {type.name}{" "}
+                                        <span className="text-slate-400">
+                                            {chosenOptionIds(type).length}
+                                        </span>
+                                    </button>
+                                ))}
+                            </div>
+                        )}
+
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <h3 className="text-sm font-semibold text-slate-900">
+                                {activeType.name}
+                            </h3>
+                            <span className="text-sm text-slate-500">
+                                {chosenOptionIds(activeType).length} de {activeType.options.length}{" "}
+                                selecionadas
+                            </span>
+                        </div>
+
+                        <div className="flex gap-4 text-sm font-medium">
+                            <button
+                                type="button"
+                                onClick={() => setAll(activeType, true)}
+                                className="text-brand-700 hover:text-brand-800"
+                            >
+                                Marcar todas
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setAll(activeType, false)}
+                                className="text-slate-600 hover:text-slate-900"
+                            >
+                                Desmarcar todas
+                            </button>
+                        </div>
+
+                        <div className="flex flex-wrap gap-2">
+                            {activeType.options.map((option) => {
+                                const on = selected[activeType.id]?.includes(option.id) ?? false
+
+                                return (
+                                    <button
+                                        key={option.id}
+                                        type="button"
+                                        aria-pressed={on}
+                                        onClick={() => toggleOption(activeType.id, option.id)}
+                                        className={chipClass(on)}
+                                    >
+                                        <OptionDot
+                                            typeName={activeType.name}
+                                            optionName={option.name}
+                                        />
+                                        {on && <Icon name="check" className="h-3.5 w-3.5" />}
+                                        {option.name}
+                                    </button>
+                                )
+                            })}
+                        </div>
+
+                        <form onSubmit={handleAddOption} className="flex gap-2">
+                            <input
+                                value={newOptionName}
+                                onChange={(event) => setNewOptionName(event.target.value)}
+                                maxLength={50}
+                                placeholder={`Adicionar nova opção em ${activeType.name}`}
+                                aria-label="Nova opção"
+                                className="ui-input min-w-0 flex-1"
+                            />
+                            <button
+                                type="submit"
+                                disabled={busy}
+                                aria-label="Adicionar opção"
+                                className="btn btn-secondary"
+                            >
+                                <Icon name="plus" className="h-4 w-4" />
+                            </button>
+                        </form>
+
+                        {chosenOptionIds(activeType).length === 0 && (
+                            <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                                Marque pelo menos uma opção.
+                            </p>
+                        )}
+                    </>
+                )}
+
+                {step === 3 && (
+                    <>
+                        <div>
+                            <p className="text-5xl font-bold tracking-tight text-slate-900 tabular-nums">
+                                {previewing ? "…" : toCreate}
+                            </p>
+                            <p className="mt-1 text-sm text-slate-500">
+                                {selection
+                                    .map((item, index) => `${chosenTypes[index].name} ${item.option_ids.length}`)
+                                    .join(" × ")}{" "}
+                                = {combos} {combos === 1 ? "combinação" : "combinações"}
+                            </p>
+                        </div>
+
+                        {existing > 0 && !nothingNew && (
+                            <p className="flex gap-2.5 rounded-xl border border-brand-100 bg-brand-50 p-3 text-sm text-slate-800">
+                                <Icon name="check" className="mt-0.5 h-5 w-5 shrink-0 text-brand-700" />
+                                <span>
+                                    <strong>
+                                        {toCreate} {toCreate === 1 ? "nova variante será criada" : "novas variantes serão criadas"}, {existing} já {existing === 1 ? "existe" : "existem"}
+                                    </strong>{" "}
+                                    e não {existing === 1 ? "muda" : "mudam"}: estoque, lotes e códigos continuam
+                                    iguais.
+                                </span>
+                            </p>
+                        )}
+
+                        {nothingNew && (
+                            <p className="flex gap-2.5 rounded-xl border border-brand-100 bg-brand-50 p-3 text-sm text-slate-800">
+                                <Icon name="check" className="mt-0.5 h-5 w-5 shrink-0 text-brand-700" />
+                                <span>
+                                    Todas as {combos} combinações já existem neste produto. Escolha
+                                    outras opções para criar novas.
+                                </span>
+                            </p>
+                        )}
+
+                        {preview?.removes_default && (
+                            <p className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
+                                A variação <strong>Padrão</strong>, que está vazia, será removida para
+                                dar lugar às novas.
+                            </p>
+                        )}
+
+                        {combos > SOFT_LIMIT && !overLimit && (
+                            <p className="flex gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                                <Icon name="alert" className="mt-0.5 h-5 w-5 shrink-0" />
+                                <span>
+                                    <strong>{combos} variantes é bastante.</strong> Confira se todas
+                                    as opções vendem mesmo. Dá para criar assim mesmo.
+                                </span>
+                            </p>
+                        )}
+
+                        {overLimit && (
+                            <p
+                                role="alert"
+                                className="flex gap-2.5 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800"
+                            >
+                                <Icon name="alert" className="mt-0.5 h-5 w-5 shrink-0" />
+                                <span>
+                                    <strong>
+                                        {combos} combinações passam do limite de {HARD_LIMIT}.
+                                    </strong>{" "}
+                                    Tire opções ou separe em produtos diferentes (por exemplo, um
+                                    produto por estampa).
+                                </span>
+                            </p>
+                        )}
+
+                        {combos === 0 && (
+                            <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                                Escolha pelo menos uma opção em cada tipo.
+                            </p>
+                        )}
+
+                        {chosenTypes.map((type) => (
+                            <div key={type.id}>
+                                <div className="mb-1.5 flex items-center justify-between gap-3">
+                                    <h3 className="text-sm font-semibold text-slate-900">
+                                        {type.name}
+                                    </h3>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setActiveTypeId(type.id)
+                                            goTo(2)
+                                        }}
+                                        className="text-sm font-medium text-brand-700 hover:text-brand-800"
+                                    >
+                                        Editar
+                                    </button>
+                                </div>
+                                <div className="flex flex-wrap gap-2">
+                                    {type.options
+                                        .filter((option) => selected[type.id]?.includes(option.id))
+                                        .map((option) => (
+                                            <span
+                                                key={option.id}
+                                                className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-brand-100 bg-brand-50 pl-3 text-sm font-medium text-brand-800"
+                                            >
+                                                <OptionDot
+                                                    typeName={type.name}
+                                                    optionName={option.name}
+                                                />
+                                                {option.name}
+                                                <button
+                                                    type="button"
+                                                    onClick={() => toggleOption(type.id, option.id)}
+                                                    aria-label={`Remover ${option.name}`}
+                                                    className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-brand-100"
+                                                >
+                                                    <Icon name="close" className="h-3.5 w-3.5" />
+                                                </button>
+                                            </span>
+                                        ))}
+                                </div>
+                            </div>
+                        ))}
+
+                        {preview && preview.variations.length > 0 && (
+                            <p className="text-sm text-slate-500">
+                                Exemplos:{" "}
+                                {preview.variations
+                                    .filter((item) => !item.exists)
+                                    .slice(0, 3)
+                                    .map((item) => item.name)
+                                    .join(" · ")}
+                                …
+                            </p>
+                        )}
+                    </>
+                )}
+
+                {error && (
+                    <p role="alert" className="text-sm text-red-600">
+                        {error}
+                    </p>
+                )}
+
+                <div className="flex items-center justify-between gap-3 border-t border-slate-100 pt-4">
+                    {step === 1 ? (
+                        <span className="text-sm text-slate-500">
+                            {selectedTypes.length} {selectedTypes.length === 1 ? "tipo" : "tipos"}
+                        </span>
+                    ) : (
+                        <button
+                            type="button"
+                            onClick={() => goTo((step - 1) as Step)}
+                            className="btn btn-ghost"
+                        >
+                            Voltar
+                        </button>
+                    )}
+
+                    {step === 1 && (
+                        <button
+                            type="button"
+                            disabled={chosenTypes.length === 0}
+                            onClick={() => goTo(2)}
+                            className="btn btn-primary"
+                        >
+                            Continuar
+                        </button>
+                    )}
+
+                    {step === 2 && (
+                        <button
+                            type="button"
+                            disabled={combos === 0}
+                            onClick={() => goTo(3)}
+                            className="btn btn-primary"
+                        >
+                            Ver resumo · {combos}
+                        </button>
+                    )}
+
+                    {step === 3 && (
+                        <button
+                            type="button"
+                            disabled={combos === 0 || overLimit || previewing || nothingNew || preview === null}
+                            onClick={handleCreate}
+                            className="btn btn-primary"
+                        >
+                            Criar {toCreate} {toCreate === 1 ? "variante" : "variantes"}
+                        </button>
+                    )}
+                </div>
+            </div>
+        </Modal>
+    )
+}
