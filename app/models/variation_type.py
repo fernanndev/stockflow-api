@@ -4,7 +4,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.database.base import Base
 from app.models.base_model import BaseModel
 
-# Wich options make up each variation (for example "G" + "Preta"): one row per option.
+# Which options make up each variation (for example "G" + "Preta"): one row per option.
 # When a variation is deleted, its rows here go away with it.
 variation_option_links = Table(
     "variation_option_links",
@@ -16,7 +16,7 @@ variation_option_links = Table(
 
 class VariationType(BaseModel):
     __tablename__ = "variation_types"
-    # the same type can exist is two stores, but only once inside one store
+    # the same type can exist in two stores, but only once inside one store
     __table_args__ = (UniqueConstraint("store_id", "name", name="uq_variation_types_store_name"),)
 
     name: Mapped[str] = mapped_column(String(50))

@@ -17,4 +17,4 @@ def build_variation_name(options: list[VariationOption]) -> str:
     if len(name) > MAX_NAME_LENGTH:
         raise ValueError("The combination name is too long.")
 
-        return name
+    return name

@@ -23,7 +23,7 @@ class OptionResponse(BaseModel):
     id: int
     name: str
     position: int
-    #  how many variations use this option (the screeb warbs before deleting one in use)
+    # how many variations use this option (the screen warns before deleting one in use)
     usage_count: int
 
     model_config = {"from_attributes": True}
