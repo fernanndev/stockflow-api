@@ -140,7 +140,7 @@ export function ProductFormModal({
                     name: form.name,
                     description: form.description || null,
                     price: Number(form.price),
-                    cost_price: form.cost_price === "" ? null : Number(form.cost_price),
+                    cost_price: Number(form.cost_price),
                     minimum_stock: Number(form.minimum_stock),
                     size: form.size || null,
                     category_id: form.category_id,
@@ -154,6 +154,7 @@ export function ProductFormModal({
                     name: form.name,
                     description: form.description || null,
                     price: Number(form.price),
+                    cost_price: Number(form.cost_price),
                     stock_quantity: Number(form.stock_quantity),
                     minimum_stock: Number(form.minimum_stock),
                     size: form.size || null,
@@ -248,13 +249,15 @@ export function ProductFormModal({
                 </div>
 
                 <div>
-                    <label className={labelClass}>Custo (para calcular o lucro)</label>
+                    <label className={labelClass}>Custo (quanto você pagou)</label>
                     <input
                         type="number"
                         step="0.01"
+                        min="0"
                         placeholder="0"
                         value={form.cost_price}
                         onChange={(e) => setForm({ ...form, cost_price: e.target.value })}
+                        required
                         className={inputClass}
                     />
                 </div>
