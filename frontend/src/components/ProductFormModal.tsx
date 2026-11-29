@@ -5,7 +5,9 @@ import {
     updateProduct,
     uploadProductImage,
 } from "../api/products"
+import { Link } from "react-router-dom"
 import { getImageUrl } from "../utils/image"
+import { hasNoVariations, totalStock } from "../utils/variations"
 import { barcodeErrorMessage, ignoreEnter } from "../utils/barcode"
 import type { Category, Product } from "../types"
 import { Modal } from "./Modal"
@@ -287,10 +289,34 @@ export function ProductFormModal({
                     </div>
                 ) : (
                     <p className="text-sm text-slate-500 sm:col-span-2">
-                        Este produto tem várias variações: o código de barras fica em cada uma, em
-                        "Lotes".
+                        Este produto tem várias variações: o código de barras fica em cada uma, na
+                        tela de variações.
                     </p>
                 )}
+
+                <div className="rounded-xl border border-slate-200 p-3 sm:col-span-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <p className="text-sm font-medium text-slate-900">Variações</p>
+                            <p className="text-xs text-slate-500">
+                                {!product
+                                    ? "Tamanho, cor, sabor... Salve o produto para adicionar."
+                                    : hasNoVariations(product)
+                                      ? "Este produto ainda não tem variações."
+                                      : `${product.variations.length} variantes · ${totalStock(product.variations)} unidades`}
+                            </p>
+                        </div>
+                        {product && (
+                            <Link
+                                to={`/products/${product.id}/variants`}
+                                onClick={onClose}
+                                className="btn btn-secondary btn-sm"
+                            >
+                                {hasNoVariations(product) ? "Adicionar variações" : "Gerenciar variações"}
+                            </Link>
+                        )}
+                    </div>
+                </div>
 
                 {!product && (
                     <div>

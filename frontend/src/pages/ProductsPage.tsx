@@ -32,6 +32,7 @@ import {
 import { formatCurrency, normalizeText } from "../utils/format"
 import { getImageUrl } from "../utils/image" 
 import { isStalled } from "../utils/products"
+import { hasNoVariations } from "../utils/variations"
 
 export function ProductsPage() {
     const [searchParams, setSearchParams] = useSearchParams()
@@ -294,6 +295,14 @@ export function ProductsPage() {
                                                             {product.size}
                                                         </p>
                                                     )}
+                                                    {!hasNoVariations(product) && (
+                                                        <Link
+                                                            to={`/products/${product.id}/variants`}
+                                                            className="block text-xs font-medium text-brand-700 hover:underline"
+                                                        >
+                                                            {product.variations.length} variantes
+                                                        </Link>
+                                                    )}
                                                     {isStalled(product) && (
                                                         <p className="mt-0.5">
                                                             <StalledBadge product={product} />
@@ -393,6 +402,17 @@ export function ProductsPage() {
                                         <p className="text-sm text-slate-500">
                                             {product.category.name}
                                             {product.size ? ` · ${product.size}` : ""}
+                                            {!hasNoVariations(product) && (
+                                                <>
+                                                    {" · "}
+                                                    <Link
+                                                        to={`/products/${product.id}/variants`}
+                                                        className="font-medium text-brand-700 hover:underline"
+                                                    >
+                                                        {product.variations.length} variantes
+                                                    </Link>
+                                                </>
+                                            )}
                                         </p>
                                         {isStalled(product) && (
                                             <p className="mt-1">

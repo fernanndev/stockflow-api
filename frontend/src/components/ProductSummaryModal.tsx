@@ -10,6 +10,7 @@ import { Modal } from "./Modal"
 import { ProfitValue } from "./ProfitValue"
 import { StalledBadge } from "./StalledBadge"
 import { StockBadge } from "./StockBadge"
+import { optionsLabel } from "../utils/variations"
 
 interface ProductSummaryModalProps {
     product: Product
@@ -118,6 +119,11 @@ export function ProductSummaryModal({
                             <li key={variation.id} className="flex justify-between">
                                 <span>
                                     {variation.name}
+                                    {variation.options.length > 0 && (
+                                        <span className="ml-2 text-xs text-slate-400">
+                                            {optionsLabel(variation)}
+                                        </span>
+                                    )}
                                     {variation.barcode && (
                                         <span className="ml-2 font-mono text-xs text-slate-400">
                                             {variation.barcode}
@@ -144,6 +150,9 @@ export function ProductSummaryModal({
                     className="btn btn-secondary"
                 >
                     Movimentações
+                </Link>
+                <Link to={`/products/${product.id}/variants`} className="btn btn-secondary">
+                    Variações
                 </Link>
                 <button
                     type="button"
