@@ -4,15 +4,17 @@ import { Link, useNavigate } from "react-router-dom"
 
 import { getPackagings } from "../api/packagings"
 import { getProducts } from "../api/products"
+import { getVariationTypes } from "../api/variationTypes"
 import { createSale } from "../api/sales"
 import { getCustomers } from "../api/customers"
 
 import { Pagination } from "../components/Pagination"
 import { SaleProductCard } from "../components/SaleProductCard"
+import { SaleVariationPicker } from "../components/SaleVariationPicker"
 import { CustomerFormModal } from "../components/CustomerFormModal"
 import { CustomerPicker } from "../components/CustomerPicker"
 
-import type { Packaging, PaymentMethod, Product, Customer } from "../types"
+import type { Packaging, PaymentMethod, Product, Customer, VariationType } from "../types"
 
 import { formatCurrency, normalizeText } from "../utils/format"
 import { PAYMENT_METHOD_OPTIONS } from "../utils/sales"
@@ -74,6 +76,8 @@ export function NewSalePage() {
     const nextKey = useRef(1)
 
     const [products, setProducts] = useState<Product[]>([])
+    const [variationTypes, setVariationTypes] = useState<VariationType[]>([])
+    const [pickerProduct, setPickerProduct] = useState<Product | null>(null)
     const [packagings, setPackagings] = useState<Packaging[]>([])
     const [customers, setCustomers] = useState<Customer[]>([])
     const [loadError, setLoadError] = useState<string | null>(null)
@@ -110,13 +114,16 @@ export function NewSalePage() {
     useEffect(() => {
         async function load() {
             try {
-                const [productList, packagingList, customerList] = await Promise.all([
+                const [productList, packagingList, customerList, typeList] = await Promise.all([
                     getProducts(),
                     getPackagings(),
                     getCustomers(),
+                    // only used to order the options; the sale still works without it
+                    getVariationTypes().catch(() => []),
                 ])
 
                 setProducts(productList)
+                setVariationTypes(typeList)
                 setPackagings(packagingList)
                 setCustomers(customerList)
             } catch {
@@ -488,6 +495,7 @@ export function NewSalePage() {
                                         product={product}
                                         inSale={inSale}
                                         onAdd={addProduct}
+                                        onPick={setPickerProduct}
                                     />
                                 </li>
                             ))}
@@ -930,6 +938,19 @@ export function NewSalePage() {
             onClose={() => setShowCustomerForm(false)}
             onSaved={handleCustomerSaved}
         />
+
+        {pickerProduct && (
+            <SaleVariationPicker
+                product={pickerProduct}
+                types={variationTypes}
+                inSale={inSale}
+                onAdd={(variationId) => {
+                    addProduct(pickerProduct, variationId)
+                    setPickerProduct(null)
+                }}
+                onClose={() => setPickerProduct(null)}
+            />
+        )}
         </>
     )
 }

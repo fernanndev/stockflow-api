@@ -1,12 +1,15 @@
 import type { Product } from "../types";
 import { formatCurrency } from "../utils/format";
 import { getImageUrl } from "../utils/image";
+import { hasTypedVariations } from "../utils/variations";
 
 interface SaleProductCardProps {
     product: Product
     // units of each variation already in the sale (variation id -> quantity)
     inSale: Map<number, number>
     onAdd: (product: Product, variation_id: number) => void
+    // a product made of types (Tamanho x Cor) opens the picker instead of a grid of buttons
+    onPick: (product: Product) => void
 }
 
 function stockBadge(product: Product): { label: string; className: string } {
@@ -23,7 +26,7 @@ function stockBadge(product: Product): { label: string; className: string } {
     return { label: `${stock} em estoque`, className: "bg-white/90 text-slate-700" }
 }
 
-export function SaleProductCard ({ product, inSale, onAdd }: SaleProductCardProps) {
+export function SaleProductCard ({ product, inSale, onAdd, onPick }: SaleProductCardProps) {
     const src = getImageUrl(product.image_url)
     const badge = stockBadge(product)
     const outOfStock = product.stock_quantity <= 0
@@ -82,7 +85,16 @@ export function SaleProductCard ({ product, inSale, onAdd }: SaleProductCardProp
                 </p>
 
                 <div className="mt-auto pt-3">
-                    {hasSeveralVariations ? (
+                    {hasTypedVariations(product) ? (
+                        <button
+                            type="button"
+                            disabled={outOfStock}
+                            onClick={() => onPick(product)}
+                            className="btn btn-primary btn-sm w-full"
+                        >
+                            {outOfStock ? "Indisponível" : "Escolher opção"}
+                        </button>
+                    ) : hasSeveralVariations ? (
                         <div className="grid grid-cols-3 gap-1.5">
                             {product.variations.map((variation) => {
                                 const free = available(variation.id, variation.stock_quantity)
