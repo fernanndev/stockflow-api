@@ -6,10 +6,10 @@ import {
     uploadProductImage,
 } from "../api/products"
 import { Link, useNavigate } from "react-router-dom"
-import { generateVariations, type GenerationSelection } from "../api/variations"
+import { countCombinations, generateGroups, type GenerationGroups } from "../api/variations"
 import { getVariationTypes } from "../api/variationTypes"
 import { getImageUrl } from "../utils/image"
-import { hasNoVariations, totalStock } from "../utils/variations"
+import { describeGroups, hasNoVariations, totalStock } from "../utils/variations"
 import { barcodeErrorMessage, ignoreEnter } from "../utils/barcode"
 import type { Category, Product, VariationType } from "../types"
 import { Modal } from "./Modal"
@@ -91,7 +91,7 @@ export function ProductFormModal({
 
     // a new product can already be registered with its variations (Tamanho x Cor...): they are
     // chosen here and created right after the product is saved
-    const [variationSelection, setVariationSelection] = useState<GenerationSelection[] | null>(null)
+    const [variationSelection, setVariationSelection] = useState<GenerationGroups | null>(null)
     const [variationTypes, setVariationTypes] = useState<VariationType[]>([])
     const [showGenerator, setShowGenerator] = useState(false)
 
@@ -124,17 +124,8 @@ export function ProductFormModal({
     }, [open, product, defaultCategoryId])
 
     const hasDraft = variationSelection !== null && variationSelection.length > 0
-    const draftCount = hasDraft
-        ? variationSelection.reduce((total, item) => total * item.option_ids.length, 1)
-        : 0
-    const draftSummary = hasDraft
-        ? variationSelection
-              .map((item) => {
-                  const name = variationTypes.find((type) => type.id === item.type_id)?.name ?? "Tipo"
-                  return `${name} ${item.option_ids.length}`
-              })
-              .join(" × ")
-        : ""
+    const draftCount = hasDraft ? countCombinations(variationSelection) : 0
+    const draftSummary = hasDraft ? describeGroups(variationSelection, variationTypes) : ""
 
     async function openGenerator() {
         setError(null)
@@ -236,7 +227,7 @@ export function ProductFormModal({
 
         if (!product && hasDraft && variationSelection) {
             try {
-                const result = await generateVariations(saved.id, variationSelection)
+                const result = await generateGroups(saved.id, variationSelection)
 
                 // the next step is to launch the stock of each variant: take the user there
                 navigate(`/products/${saved.id}/variants`, {
@@ -503,11 +494,11 @@ export function ProductFormModal({
             <VariationGeneratorModal
                 product={null}
                 types={variationTypes}
-                initialSelection={variationSelection ?? undefined}
+                initialGroups={variationSelection ?? undefined}
                 onClose={() => setShowGenerator(false)}
                 onTypesChanged={async () => setVariationTypes(await getVariationTypes())}
-                onSelect={(selection) => {
-                    setVariationSelection(selection)
+                onSelect={(groups) => {
+                    setVariationSelection(groups)
                     setShowGenerator(false)
                 }}
             />

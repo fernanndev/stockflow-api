@@ -1,3 +1,4 @@
+import type { GenerationGroups } from "../api/variations"
 import type { Product, Variation, VariationOptionRef, VariationType } from "../types"
 
 import { normalizeText } from "./format"
@@ -158,6 +159,22 @@ export function isColorType(typeName: string): boolean {
     const name = normalizeText(typeName)
 
     return name === "cor" || name === "cores"
+}
+
+// "Tamanho 3 × Cor 2", or, when each size has its own colors, "Tamanho 3, cada um com sua Cor"
+export function describeGroups(groups: GenerationGroups, types: VariationType[]): string {
+    const nameOf = (typeId: number) => types.find((type) => type.id === typeId)?.name ?? "Tipo"
+    const first = groups[0]
+
+    if (!first) return ""
+
+    if (groups.length === 1) {
+        return first.map((item) => `${nameOf(item.type_id)} ${item.option_ids.length}`).join(" × ")
+    }
+
+    const rows = new Set(groups.map((group) => group[0].option_ids[0])).size
+
+    return `${nameOf(first[0].type_id)} ${rows}, cada um com sua ${nameOf(first[1].type_id)}`
 }
 
 // "Preto" typed inside Tamanho is almost always a mistake: colors belong to their own type

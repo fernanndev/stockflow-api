@@ -1,8 +1,10 @@
 import { useEffect, useState, type FormEvent } from "react"
 
 import {
-    generateVariations,
-    previewGeneration,
+    countCombinations,
+    generateGroups,
+    previewGroups,
+    type GenerationGroups,
     type GenerationSelection,
 } from "../api/variations"
 import {
@@ -15,6 +17,7 @@ import { variationErrorMessage } from "../utils/variationErrors"
 import {
     HARD_LIMIT,
     SOFT_LIMIT,
+    describeGroups,
     isColorType,
     looksLikeColor,
     typesInUse,
@@ -32,16 +35,18 @@ interface VariationGeneratorModalProps {
     // the types of the store (the screen reloads them when one is created here)
     types: VariationType[]
     // registering a product: what was chosen before, to reopen the choice where it stopped
-    initialSelection?: GenerationSelection[]
+    initialGroups?: GenerationGroups
     onClose: () => void
     onTypesChanged: () => Promise<void>
     // an existing product: the variations were created
     onDone?: (message: string) => Promise<void>
     // a new product: the choice
-    onSelect?: (selection: GenerationSelection[]) => void
+    onSelect?: (groups: GenerationGroups) => void
 }
 
-type Step = 1 | 2 | 3
+// the steps: types -> options of each type -> (two or more types) which options of the second
+// type each option of the first one has -> summary
+type StepKind = "types" | "options" | "combos" | "summary"
 
 const chipClass = (selected: boolean) =>
     `inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-sm font-medium transition ${
@@ -50,10 +55,50 @@ const chipClass = (selected: boolean) =>
             : "border-slate-300 bg-surface text-slate-700 hover:border-slate-400"
     }`
 
+// which options of the second type each option of the first type does NOT have, read from what
+// already exists (existing product) or from the choice made before (new product)
+function initialExcluded(
+    product: Product | null,
+    start: { id: number; optionIds: number[] }[],
+    groups: GenerationGroups | undefined,
+): Record<number, number[]> {
+    if (start.length < 2) return {}
+
+    const ordered = [...start].sort((a, b) => a.id - b.id)
+    const [rowType, columnType] = ordered
+
+    // row option id -> the column options it has
+    const has = new Map<number, Set<number>>()
+
+    if (product) {
+        for (const variation of product.variations) {
+            const row = variation.options.find((option) => option.type_id === rowType.id)
+            const column = variation.options.find((option) => option.type_id === columnType.id)
+
+            if (!row || !column) continue
+
+            has.set(row.id, (has.get(row.id) ?? new Set()).add(column.id))
+        }
+    } else if ((groups?.length ?? 0) > 1) {
+        for (const group of groups ?? []) {
+            const row = group[0].option_ids[0]
+            has.set(row, new Set(group[1].option_ids))
+        }
+    }
+
+    const result: Record<number, number[]> = {}
+
+    for (const [row, columns] of has) {
+        result[row] = columnType.optionIds.filter((id) => !columns.has(id))
+    }
+
+    return result
+}
+
 export function VariationGeneratorModal({
     product,
     types,
-    initialSelection,
+    initialGroups,
     onClose,
     onTypesChanged,
     onDone,
@@ -62,27 +107,36 @@ export function VariationGeneratorModal({
     const draft = product === null
 
     // what is already there: the variations of the product, or the earlier choice of the form
-    const [start] = useState<{ id: number; optionIds: number[] }[]>(() =>
-        product
-            ? typesInUse(product.variations, types).map((type) => ({
-                  id: type.id,
-                  optionIds: type.options.map((option) => option.id),
-              }))
-            : (initialSelection ?? []).map((item) => ({
-                  id: item.type_id,
-                  optionIds: item.option_ids,
-              })),
-    )
+    const [start] = useState<{ id: number; optionIds: number[] }[]>(() => {
+        if (product) {
+            return typesInUse(product.variations, types).map((type) => ({
+                id: type.id,
+                optionIds: type.options.map((option) => option.id),
+            }))
+        }
+
+        // an earlier choice of the form: every group has the same types, the options are merged
+        const groups = initialGroups ?? []
+
+        return (groups[0] ?? []).map((item, index) => ({
+            id: item.type_id,
+            optionIds: [...new Set(groups.flatMap((group) => group[index].option_ids))],
+        }))
+    })
     // a product that already has typed variations is being extended, not started
     const editMode = !draft && start.length > 0
 
-    const [step, setStep] = useState<Step>(start.length > 0 ? 2 : 1)
+    const [step, setStep] = useState<number>(start.length > 0 ? 2 : 1)
     const [selectedTypes, setSelectedTypes] = useState<number[]>(() => start.map((item) => item.id))
     // type id -> ids of the options chosen for this product
     const [selected, setSelected] = useState<Record<number, number[]>>(() =>
         Object.fromEntries(start.map((item) => [item.id, item.optionIds])),
     )
     const [activeTypeId, setActiveTypeId] = useState<number | null>(start[0]?.id ?? null)
+    // option of the first type -> options of the second type it does NOT have (all start marked)
+    const [excluded, setExcluded] = useState<Record<number, number[]>>(() =>
+        initialExcluded(product, start, initialGroups),
+    )
 
     const [showNewType, setShowNewType] = useState(false)
     const [newTypeName, setNewTypeName] = useState("")
@@ -111,20 +165,61 @@ export function VariationGeneratorModal({
         option_ids: chosenOptionIds(type),
     }))
 
-    const combos =
+    // with two or more types the user can say which options of the second type each option of
+    // the first one has (size P in Preta and Branca, size M only in Preta)
+    const multi = chosenTypes.length >= 2
+    const kinds: StepKind[] = multi
+        ? ["types", "options", "combos", "summary"]
+        : ["types", "options", "summary"]
+    const kind = kinds[step - 1] ?? "summary"
+
+    const rowType = multi ? chosenTypes[0] : null
+    const columnType = multi ? chosenTypes[1] : null
+    const rowIds = rowType ? chosenOptionIds(rowType) : []
+    const columnIds = columnType ? chosenOptionIds(columnType) : []
+
+    function columnsOf(rowOptionId: number): number[] {
+        const out = excluded[rowOptionId] ?? []
+        return columnIds.filter((id) => !out.includes(id))
+    }
+
+    const uniform = !multi || rowIds.every((id) => columnsOf(id).length === columnIds.length)
+
+    // what is sent to the API: one request when everything combines with everything, otherwise
+    // one request per option of the first type
+    const groups: GenerationGroups = uniform
+        ? selection.length === 0
+            ? []
+            : [selection]
+        : rowIds
+              .filter((id) => columnsOf(id).length > 0)
+              .map((id) =>
+                  chosenTypes.map((type, index) => ({
+                      type_id: type.id,
+                      option_ids:
+                          index === 0
+                              ? [id]
+                              : index === 1
+                                ? columnsOf(id)
+                                : chosenOptionIds(type),
+                  })),
+              )
+
+    const baseCombos =
         selection.length === 0
             ? 0
             : selection.reduce((total, item) => total * item.option_ids.length, 1)
+    const combos = countCombinations(groups)
 
     const overLimit = combos > HARD_LIMIT
-    const selectionKey = JSON.stringify(selection)
+    const groupsKey = JSON.stringify(groups)
 
     const activeType = chosenTypes.find((type) => type.id === activeTypeId) ?? chosenTypes[0] ?? null
 
     // the summary asks the API what would happen, so "already exist" is never a guess
     useEffect(() => {
         // a product that does not exist yet has nothing to compare with
-        if (product === null || step !== 3 || combos === 0 || overLimit) {
+        if (product === null || kind !== "summary" || combos === 0 || overLimit) {
             setPreview(null)
             return
         }
@@ -132,7 +227,7 @@ export function VariationGeneratorModal({
         let cancelled = false
         setPreviewing(true)
 
-        previewGeneration(product.id, JSON.parse(selectionKey) as GenerationSelection[])
+        previewGroups(product.id, JSON.parse(groupsKey) as GenerationGroups)
             .then((result) => {
                 if (cancelled) return
                 setPreview(result)
@@ -149,7 +244,7 @@ export function VariationGeneratorModal({
         return () => {
             cancelled = true
         }
-    }, [step, selectionKey, combos, overLimit, product])
+    }, [kind, groupsKey, combos, overLimit, product])
 
     function toggleType(typeId: number) {
         setSelectedTypes((current) =>
@@ -248,7 +343,24 @@ export function VariationGeneratorModal({
         }
     }
 
-    function goTo(next: Step) {
+    function toggleColumn(rowOptionId: number, optionId: number) {
+        setExcluded((current) => {
+            const out = current[rowOptionId] ?? []
+
+            return {
+                ...current,
+                [rowOptionId]: out.includes(optionId)
+                    ? out.filter((id) => id !== optionId)
+                    : [...out, optionId],
+            }
+        })
+    }
+
+    function setAllColumns(rowOptionId: number, marked: boolean) {
+        setExcluded((current) => ({ ...current, [rowOptionId]: marked ? [] : [...columnIds] }))
+    }
+
+    function goTo(next: number) {
         setError(null)
 
         if (next === 2 && !chosenTypes.some((type) => type.id === activeTypeId)) {
@@ -261,7 +373,7 @@ export function VariationGeneratorModal({
     async function handleCreate() {
         // registering a product: the form keeps the choice and creates everything on save
         if (product === null) {
-            onSelect?.(selection)
+            onSelect?.(groups)
             return
         }
 
@@ -269,7 +381,7 @@ export function VariationGeneratorModal({
         setCreating(true)
 
         try {
-            const result = await generateVariations(product.id, selection)
+            const result = await generateGroups(product.id, groups)
 
             const parts = [
                 `${result.created} ${result.created === 1 ? "variante criada" : "variantes criadas"}.`,
@@ -303,9 +415,14 @@ export function VariationGeneratorModal({
     const newOptionLooksWrong =
         activeType !== null && !isColorType(activeType.name) && looksLikeColor(newOptionName)
 
-    if (step === 1) title = "O que muda neste produto?"
-    if (step === 2) title = activeType ? `Quais opções de ${activeType.name}?` : "Quais opções?"
-    if (step === 3) {
+    if (kind === "types") title = "O que muda neste produto?"
+    if (kind === "options") {
+        title = activeType ? `Quais opções de ${activeType.name}?` : "Quais opções?"
+    }
+    if (kind === "combos" && rowType && columnType) {
+        title = `Quais ${columnType.name} em cada ${rowType.name}?`
+    }
+    if (kind === "summary") {
         title = draft
             ? `Este produto terá ${combos} ${combos === 1 ? "variante" : "variantes"}`
             : nothingNew
@@ -332,9 +449,11 @@ export function VariationGeneratorModal({
     return (
         <Modal open title={title} onClose={onClose} widthClass="max-w-xl">
             <div className="mb-4">
-                <p className="mb-1.5 text-xs font-medium text-slate-500">Passo {step} de 3</p>
+                <p className="mb-1.5 text-xs font-medium text-slate-500">
+                    Passo {step} de {kinds.length}
+                </p>
                 <div className="flex gap-1.5" aria-hidden="true">
-                    {[1, 2, 3].map((item) => (
+                    {kinds.map((_, index) => index + 1).map((item) => (
                         <span
                             key={item}
                             className={`h-1 flex-1 rounded-full ${item <= step ? "bg-brand-700" : "bg-slate-200"}`}
@@ -344,7 +463,7 @@ export function VariationGeneratorModal({
             </div>
 
             <div className="space-y-4">
-                {step === 1 && (
+                {kind === "types" && (
                     <>
                         <div className="rounded-xl border border-brand-100 bg-brand-50 p-3 text-sm text-slate-800">
                             <p>
@@ -483,7 +602,7 @@ export function VariationGeneratorModal({
                     </>
                 )}
 
-                {step === 2 && activeType && (
+                {kind === "options" && activeType && (
                     <>
                         {chosenTypes.length > 1 && (
                             <div
@@ -625,17 +744,120 @@ export function VariationGeneratorModal({
                     </>
                 )}
 
-                {step === 3 && (
+                {kind === "combos" && rowType && columnType && (
+                    <>
+                        <p className="text-sm text-slate-600">
+                            Cada <strong>{rowType.name}</strong> começa com todas as{" "}
+                            <strong>{columnType.name}</strong> que você marcou. Desmarque as que
+                            esse {rowType.name} <strong>não</strong> tem. Se todos têm as mesmas,
+                            é só continuar.
+                        </p>
+
+                        {chosenTypes.length > 2 && (
+                            <p className="text-xs text-slate-500">
+                                {chosenTypes
+                                    .slice(2)
+                                    .map((type) => type.name)
+                                    .join(", ")}{" "}
+                                vale para todos.
+                            </p>
+                        )}
+
+                        <ul className="space-y-3">
+                            {rowType.options
+                                .filter((option) => rowIds.includes(option.id))
+                                .map((row) => {
+                                    const marked = columnsOf(row.id)
+
+                                    return (
+                                        <li
+                                            key={row.id}
+                                            className="rounded-xl border border-slate-200 bg-surface p-3"
+                                        >
+                                            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                                                <h3 className="text-sm font-semibold text-slate-900">
+                                                    {rowType.name} {row.name}
+                                                </h3>
+                                                <span className="text-xs text-slate-500">
+                                                    {marked.length} de {columnIds.length}
+                                                </span>
+                                            </div>
+
+                                            <div className="flex flex-wrap gap-2">
+                                                {columnType.options
+                                                    .filter((option) => columnIds.includes(option.id))
+                                                    .map((option) => {
+                                                        const on = marked.includes(option.id)
+
+                                                        return (
+                                                            <button
+                                                                key={option.id}
+                                                                type="button"
+                                                                aria-pressed={on}
+                                                                onClick={() =>
+                                                                    toggleColumn(row.id, option.id)
+                                                                }
+                                                                className={chipClass(on)}
+                                                            >
+                                                                <OptionDot
+                                                                    typeName={columnType.name}
+                                                                    optionName={option.name}
+                                                                />
+                                                                {on ? (
+                                                                    <Icon
+                                                                        name="check"
+                                                                        className="h-3.5 w-3.5"
+                                                                    />
+                                                                ) : (
+                                                                    <span
+                                                                        aria-hidden="true"
+                                                                        className="h-3.5 w-3.5 rounded-full border border-slate-400"
+                                                                    />
+                                                                )}
+                                                                {option.name}
+                                                            </button>
+                                                        )
+                                                    })}
+                                            </div>
+
+                                            <div className="mt-2 flex gap-4 text-xs font-medium">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setAllColumns(row.id, true)}
+                                                    className="text-brand-700 hover:text-brand-800"
+                                                >
+                                                    Todas
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setAllColumns(row.id, false)}
+                                                    className="text-slate-600 hover:text-slate-900"
+                                                >
+                                                    Nenhuma
+                                                </button>
+                                            </div>
+
+                                            {marked.length === 0 && (
+                                                <p className="mt-2 text-xs text-amber-800">
+                                                    Sem nenhuma {columnType.name}, este {rowType.name}{" "}
+                                                    não será criado.
+                                                </p>
+                                            )}
+                                        </li>
+                                    )
+                                })}
+                        </ul>
+                    </>
+                )}
+
+                {kind === "summary" && (
                     <>
                         <div>
                             <p className="text-5xl font-bold tracking-tight text-slate-900 tabular-nums">
                                 {previewing ? "…" : toCreate}
                             </p>
                             <p className="mt-1 text-sm text-slate-500">
-                                {selection
-                                    .map((item, index) => `${chosenTypes[index].name} ${item.option_ids.length}`)
-                                    .join(" × ")}{" "}
-                                = {combos} {combos === 1 ? "combinação" : "combinações"}
+                                {describeGroups(groups, chosenTypes)} = {combos} {combos === 1 ? "combinação" : "combinações"}
                             </p>
                         </div>
 
@@ -755,6 +977,16 @@ export function VariationGeneratorModal({
                             </div>
                         ))}
 
+                        {multi && (
+                            <button
+                                type="button"
+                                onClick={() => goTo(3)}
+                                className="text-sm font-medium text-brand-700 hover:text-brand-800"
+                            >
+                                Editar {columnType?.name} de cada {rowType?.name}
+                            </button>
+                        )}
+
                         {preview && preview.variations.length > 0 && (
                             <p className="text-sm text-slate-500">
                                 Exemplos:{" "}
@@ -776,7 +1008,7 @@ export function VariationGeneratorModal({
                 )}
 
                 <div className="flex items-center justify-between gap-3 border-t border-slate-100 pt-4">
-                    {step === 1 ? (
+                    {kind === "types" ? (
                         <span className="text-sm text-slate-500">
                             {selectedTypes.length} {selectedTypes.length === 1 ? "tipo" : "tipos"}
                         </span>
@@ -785,12 +1017,12 @@ export function VariationGeneratorModal({
                             type="button"
                             onClick={() => {
                                 // inside the options step, back means the previous type first
-                                if (step === 2 && activeIndex > 0) {
+                                if (kind === "options" && activeIndex > 0) {
                                     setActiveTypeId(chosenTypes[activeIndex - 1].id)
                                     return
                                 }
 
-                                goTo((step - 1) as Step)
+                                goTo(step - 1)
                             }}
                             className="btn btn-ghost"
                         >
@@ -798,7 +1030,7 @@ export function VariationGeneratorModal({
                         </button>
                     )}
 
-                    {step === 1 && (
+                    {kind === "types" && (
                         <button
                             type="button"
                             disabled={chosenTypes.length === 0}
@@ -809,7 +1041,7 @@ export function VariationGeneratorModal({
                         </button>
                     )}
 
-                    {step === 2 && nextType && activeType && (
+                    {kind === "options" && nextType && activeType && (
                         <button
                             type="button"
                             disabled={chosenOptionIds(activeType).length === 0}
@@ -823,18 +1055,29 @@ export function VariationGeneratorModal({
                         </button>
                     )}
 
-                    {step === 2 && !nextType && (
+                    {kind === "options" && !nextType && (
+                        <button
+                            type="button"
+                            disabled={baseCombos === 0}
+                            onClick={() => goTo(3)}
+                            className="btn btn-primary"
+                        >
+                            {multi ? "Continuar" : `Ver resumo · ${combos}`}
+                        </button>
+                    )}
+
+                    {kind === "combos" && (
                         <button
                             type="button"
                             disabled={combos === 0}
-                            onClick={() => goTo(3)}
+                            onClick={() => goTo(4)}
                             className="btn btn-primary"
                         >
                             Ver resumo · {combos}
                         </button>
                     )}
 
-                    {step === 3 && (
+                    {kind === "summary" && (
                         <button
                             type="button"
                             disabled={
