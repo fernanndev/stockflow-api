@@ -31,6 +31,7 @@ interface FormState {
     cost_price: string
     stock_quantity: string
     minimum_stock: string
+    // no field for it anymore (variations replaced it); kept so editing never erases old values
     size: string
     barcode: string
     expiration_date: string | null
@@ -326,16 +327,6 @@ export function ProductFormModal({
                         value={form.cost_price}
                         onChange={(e) => setForm({ ...form, cost_price: e.target.value })}
                         required
-                        className={inputClass}
-                    />
-                </div>
-
-                <div>
-                    <label className={labelClass}>Tamanho (ex: M, 500g)</label>
-                    <input
-                        type="text"
-                        value={form.size}
-                        onChange={(e) => setForm({ ...form, size: e.target.value })}
                         className={inputClass}
                     />
                 </div>
