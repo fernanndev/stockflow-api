@@ -23,6 +23,11 @@ class Variation(BaseModel):
     product: Mapped["Product"] = relationship(back_populates="variations")
     lots: Mapped[list["Lot"]] = relationship(back_populates="variation", cascade="all, delete-orphan")
     movements: Mapped[list["StockMovement"]] = relationship(back_populates="variation", cascade="all, delete-orphan")
+    # the options that make up this variation (Tamanho G + Cor Preta); empty for old,
+    # free-text variations
+    options: Mapped[list["VariationOption"]] = relationship(
+        secondary="variation_option_links", back_populates="variations"
+    )
 
     @property
     def stock_quantity(self) -> int:
