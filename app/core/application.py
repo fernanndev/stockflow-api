@@ -15,6 +15,7 @@ from app.routes.stock_movement import router as stock_movement_router
 from app.routes.report import router as report_router
 from app.routes.packaging import router as packaging_router
 from app.routes.variation import router as variation_router
+from app.routes.variation_type import router as variation_type_router
 from app.routes.lot import router as lot_router
 from app.routes.sale import router as sale_router
 from app.routes.customer import router as customer_router
@@ -60,6 +61,8 @@ def create_app() -> FastAPI:
     app.include_router(customer_router)
     app.include_router(store_router)
     app.include_router(stores_router)
+    app.include_router(variation_type_router)
+    
 
     app.mount("/uploads", StaticFiles(directory=UPLOAD_DIR), name="uploads")
 

@@ -70,3 +70,13 @@ def clear_cost(engine, product_id):
         connection.execute(
             text("UPDATE products SET cost_price = NULL WHERE id = :id"), {"id": product_id}
         )
+
+def create_variation_type(client, headers, name="Tamanho", options=("P", "M", "G")):
+    response = client.post(
+        "/variation-types/",
+        json={"name": name, "options": list(options)},
+        headers=headers,
+    )
+    assert response.status_code == 201
+
+    return response.json()
