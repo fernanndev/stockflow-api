@@ -7,6 +7,8 @@ from app.database.dependencies import get_db
 from app.models.store import Store
 from app.schemas.variation import VariationCreate, VariationResponse, VariationUpdate
 from app.schemas.variation_generation import GenerationPreview, GenerationResult, VariationGenerate
+from app.schemas.variation_conversion import ConversionResult, ConversionSuggestion, VariationConvert
+from app.services.variation_conversion_service import VariationConversionService
 from app.services.variation_generation_service import VariationGenerationService
 from app.services.variation_service import VariationService
 
@@ -52,6 +54,22 @@ def preview_variations(product_id: int, data: VariationGenerate, store: Store = 
 def generate_variations(product_id: int, data: VariationGenerate, store: Store = Depends(get_current_store), db: Session = Depends(get_db)):
     try:
         return VariationGenerationService(db, store.id).generate(product_id, data)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.get("/products/{product_id}/variations/conversion", response_model=list[ConversionSuggestion])
+def suggest_conversion(product_id: int, store: Store = Depends(get_current_store), db: Session = Depends(get_db)):
+    try:
+        return VariationConversionService(db, store.id).suggest(product_id)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.post("/products/{product_id}/variations/convert", response_model=ConversionResult)
+def convert_variations(product_id: int, data: VariationConvert, store: Store = Depends(get_current_store), db: Session = Depends(get_db)):
+    try:
+        return VariationConversionService(db, store.id).convert(product_id, data)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
