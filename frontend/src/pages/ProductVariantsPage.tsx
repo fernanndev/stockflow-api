@@ -258,7 +258,7 @@ export function ProductVariantsPage() {
                 )}
 
                 <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-slate-900">
+                    <p className="text-sm font-medium break-words text-slate-900">
                         {labelOf(variation)}
                     </p>
                     <p className="flex flex-wrap items-center gap-x-2 text-xs text-slate-500">
