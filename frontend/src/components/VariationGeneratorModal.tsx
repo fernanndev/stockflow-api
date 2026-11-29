@@ -20,12 +20,19 @@ import { OptionDot } from "./OptionDot"
 import { Spinner } from "./Spinner"
 
 interface VariationGeneratorModalProps {
-    product: Product
+    // null while the product is being registered: nothing is saved here, the choice is
+    // handed to the form (onSelect) and the variations are created together with the product
+    product: Product | null
     // the types of the store (the screen reloads them when one is created here)
     types: VariationType[]
+    // registering a product: what was chosen before, to reopen the choice where it stopped
+    initialSelection?: GenerationSelection[]
     onClose: () => void
     onTypesChanged: () => Promise<void>
-    onDone: (message: string) => Promise<void>
+    // an existing product: the variations were created
+    onDone?: (message: string) => Promise<void>
+    // a new product: the choice
+    onSelect?: (selection: GenerationSelection[]) => void
 }
 
 type Step = 1 | 2 | 3
@@ -40,21 +47,36 @@ const chipClass = (selected: boolean) =>
 export function VariationGeneratorModal({
     product,
     types,
+    initialSelection,
     onClose,
     onTypesChanged,
     onDone,
+    onSelect,
 }: VariationGeneratorModalProps) {
-    // a product that already has typed variations is being extended, not started
-    const [inUse] = useState(() => typesInUse(product.variations, types))
-    const editMode = inUse.length > 0
+    const draft = product === null
 
-    const [step, setStep] = useState<Step>(editMode ? 2 : 1)
-    const [selectedTypes, setSelectedTypes] = useState<number[]>(() => inUse.map((type) => type.id))
+    // what is already there: the variations of the product, or the earlier choice of the form
+    const [start] = useState<{ id: number; optionIds: number[] }[]>(() =>
+        product
+            ? typesInUse(product.variations, types).map((type) => ({
+                  id: type.id,
+                  optionIds: type.options.map((option) => option.id),
+              }))
+            : (initialSelection ?? []).map((item) => ({
+                  id: item.type_id,
+                  optionIds: item.option_ids,
+              })),
+    )
+    // a product that already has typed variations is being extended, not started
+    const editMode = !draft && start.length > 0
+
+    const [step, setStep] = useState<Step>(start.length > 0 ? 2 : 1)
+    const [selectedTypes, setSelectedTypes] = useState<number[]>(() => start.map((item) => item.id))
     // type id -> ids of the options chosen for this product
     const [selected, setSelected] = useState<Record<number, number[]>>(() =>
-        Object.fromEntries(inUse.map((type) => [type.id, type.options.map((option) => option.id)])),
+        Object.fromEntries(start.map((item) => [item.id, item.optionIds])),
     )
-    const [activeTypeId, setActiveTypeId] = useState<number | null>(inUse[0]?.id ?? null)
+    const [activeTypeId, setActiveTypeId] = useState<number | null>(start[0]?.id ?? null)
 
     const [showNewType, setShowNewType] = useState(false)
     const [newTypeName, setNewTypeName] = useState("")
@@ -95,7 +117,8 @@ export function VariationGeneratorModal({
 
     // the summary asks the API what would happen, so "already exist" is never a guess
     useEffect(() => {
-        if (step !== 3 || combos === 0 || overLimit) {
+        // a product that does not exist yet has nothing to compare with
+        if (product === null || step !== 3 || combos === 0 || overLimit) {
             setPreview(null)
             return
         }
@@ -120,7 +143,7 @@ export function VariationGeneratorModal({
         return () => {
             cancelled = true
         }
-    }, [step, selectionKey, combos, overLimit, product.id])
+    }, [step, selectionKey, combos, overLimit, product])
 
     function toggleType(typeId: number) {
         setSelectedTypes((current) =>
@@ -233,6 +256,12 @@ export function VariationGeneratorModal({
     }
 
     async function handleCreate() {
+        // registering a product: the form keeps the choice and creates everything on save
+        if (product === null) {
+            onSelect?.(selection)
+            return
+        }
+
         setError(null)
         setCreating(true)
 
@@ -246,7 +275,7 @@ export function VariationGeneratorModal({
             if (result.skipped > 0) parts.push(`${result.skipped} já existiam e não mudaram.`)
             if (result.removed_default) parts.push('A variação "Padrão", vazia, foi removida.')
 
-            await onDone(parts.join(" "))
+            await onDone?.(parts.join(" "))
         } catch (e) {
             setCreating(false)
             setError(variationErrorMessage(e, "Não foi possível criar as variantes."))
@@ -262,11 +291,13 @@ export function VariationGeneratorModal({
     if (step === 1) title = "Quais tipos este produto tem?"
     if (step === 2) title = "Quais opções valem para este produto?"
     if (step === 3) {
-        title = nothingNew
-            ? "Nada novo para criar"
-            : editMode || existing > 0
-              ? `Criar ${toCreate} ${toCreate === 1 ? "nova variante" : "novas variantes"}?`
-              : `Vamos criar ${combos} variantes?`
+        title = draft
+            ? `Este produto terá ${combos} ${combos === 1 ? "variante" : "variantes"}`
+            : nothingNew
+              ? "Nada novo para criar"
+              : editMode || existing > 0
+                ? `Criar ${toCreate} ${toCreate === 1 ? "nova variante" : "novas variantes"}?`
+                : `Vamos criar ${combos} variantes?`
     }
 
     if (creating) {
@@ -531,6 +562,16 @@ export function VariationGeneratorModal({
                             </p>
                         </div>
 
+                        {draft && combos > 0 && !overLimit && (
+                            <p className="flex gap-2.5 rounded-xl border border-brand-100 bg-brand-50 p-3 text-sm text-slate-800">
+                                <Icon name="check" className="mt-0.5 h-5 w-5 shrink-0 text-brand-700" />
+                                <span>
+                                    As variantes são criadas junto com o produto. O estoque de cada
+                                    uma você lança depois, numa grade.
+                                </span>
+                            </p>
+                        )}
+
                         {existing > 0 && !nothingNew && (
                             <p className="flex gap-2.5 rounded-xl border border-brand-100 bg-brand-50 p-3 text-sm text-slate-800">
                                 <Icon name="check" className="mt-0.5 h-5 w-5 shrink-0 text-brand-700" />
@@ -697,11 +738,17 @@ export function VariationGeneratorModal({
                     {step === 3 && (
                         <button
                             type="button"
-                            disabled={combos === 0 || overLimit || previewing || nothingNew || preview === null}
+                            disabled={
+                                combos === 0 ||
+                                overLimit ||
+                                (!draft && (previewing || nothingNew || preview === null))
+                            }
                             onClick={handleCreate}
                             className="btn btn-primary"
                         >
-                            Criar {toCreate} {toCreate === 1 ? "variante" : "variantes"}
+                            {draft
+                                ? `Usar ${combos} ${combos === 1 ? "variante" : "variantes"}`
+                                : `Criar ${toCreate} ${toCreate === 1 ? "variante" : "variantes"}`}
                         </button>
                     )}
                 </div>

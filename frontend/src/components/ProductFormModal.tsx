@@ -5,12 +5,15 @@ import {
     updateProduct,
     uploadProductImage,
 } from "../api/products"
-import { Link } from "react-router-dom"
+import { Link, useNavigate } from "react-router-dom"
+import { generateVariations, type GenerationSelection } from "../api/variations"
+import { getVariationTypes } from "../api/variationTypes"
 import { getImageUrl } from "../utils/image"
 import { hasNoVariations, totalStock } from "../utils/variations"
 import { barcodeErrorMessage, ignoreEnter } from "../utils/barcode"
-import type { Category, Product } from "../types"
+import type { Category, Product, VariationType } from "../types"
 import { Modal } from "./Modal"
+import { VariationGeneratorModal } from "./VariationGeneratorModal"
 
 interface ProductFormModalProps {
     open: boolean
@@ -82,6 +85,14 @@ export function ProductFormModal({
     buildInitialState(product, defaultCategoryId),
     )
     const [error, setError] = useState<string | null>(null)
+    const [saving, setSaving] = useState(false)
+    const navigate = useNavigate()
+
+    // a new product can already be registered with its variations (Tamanho x Cor...): they are
+    // chosen here and created right after the product is saved
+    const [variationSelection, setVariationSelection] = useState<GenerationSelection[] | null>(null)
+    const [variationTypes, setVariationTypes] = useState<VariationType[]>([])
+    const [showGenerator, setShowGenerator] = useState(false)
 
     const [imageFile, setImageFile] = useState<File | null>(null)
     const [removeImage, setRemoveImage] = useState(false)
@@ -103,10 +114,39 @@ export function ProductFormModal({
         if (open) {
             setForm(buildInitialState(product, defaultCategoryId))
             setError(null)
+            setSaving(false)
             setImageFile(null)
             setRemoveImage(false)
+            setVariationSelection(null)
+            setShowGenerator(false)
         }
     }, [open, product, defaultCategoryId])
+
+    const hasDraft = variationSelection !== null && variationSelection.length > 0
+    const draftCount = hasDraft
+        ? variationSelection.reduce((total, item) => total * item.option_ids.length, 1)
+        : 0
+    const draftSummary = hasDraft
+        ? variationSelection
+              .map((item) => {
+                  const name = variationTypes.find((type) => type.id === item.type_id)?.name ?? "Tipo"
+                  return `${name} ${item.option_ids.length}`
+              })
+              .join(" × ")
+        : ""
+
+    async function openGenerator() {
+        setError(null)
+
+        try {
+            setVariationTypes(await getVariationTypes())
+        } catch {
+            setError("Não foi possível carregar os tipos de variação.")
+            return
+        }
+
+        setShowGenerator(true)
+    }
 
     function handleFileChange(file: File | null) {
         setError(null)
@@ -132,7 +172,11 @@ export function ProductFormModal({
 
     async function handleSubmit(event: FormEvent) {
         event.preventDefault()
+
+        if (saving) return
+
         setError(null)
+        setSaving(true)
 
         let saved: Product
 
@@ -157,15 +201,17 @@ export function ProductFormModal({
                     description: form.description || null,
                     price: Number(form.price),
                     cost_price: Number(form.cost_price),
-                    stock_quantity: Number(form.stock_quantity),
+                    // with variations the stock is launched in each one afterwards
+                    stock_quantity: hasDraft ? 0 : Number(form.stock_quantity),
                     minimum_stock: Number(form.minimum_stock),
                     size: form.size || null,
-                    expiration_date: form.expiration_date,
+                    expiration_date: hasDraft ? null : form.expiration_date,
                     category_id: form.category_id,
-                    barcode: form.barcode.trim() || null,
+                    barcode: hasDraft ? null : form.barcode.trim() || null,
                 })
             }
         } catch (e) {
+            setSaving(false)
             setError(
                 barcodeErrorMessage(e) ??
                     (product
@@ -187,14 +233,34 @@ export function ProductFormModal({
             message += " Mas não foi possível enviar a foto."
         }
 
+        if (!product && hasDraft && variationSelection) {
+            try {
+                const result = await generateVariations(saved.id, variationSelection)
+
+                // the next step is to launch the stock of each variant: take the user there
+                navigate(`/products/${saved.id}/variants`, {
+                    state: {
+                        notice: `${message} ${result.created} variantes criadas. Agora lance o estoque de cada uma.`,
+                    },
+                })
+                return
+            } catch {
+                message +=
+                    ' Mas não foi possível criar as variações: abra o produto e use "Adicionar variações".'
+            }
+        }
+
+        setSaving(false)
         onSaved(message)
     }
 
     return (
+        <>
         <Modal
             open={open}
             title={product ? "Editar produto" : "Novo produto"}
-            onClose={onClose}
+            // Escape belongs to the generator while it is open
+            onClose={showGenerator ? () => undefined : onClose}
         >
             <form onSubmit={handleSubmit} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
@@ -274,7 +340,57 @@ export function ProductFormModal({
                     />
                 </div>
 
-                {!product || product.variations.length === 1 ? (
+                <div className="rounded-xl border border-slate-200 p-3 sm:col-span-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="min-w-0">
+                            <p className="text-sm font-medium text-slate-900">Variações</p>
+                            <p className="text-xs text-slate-500">
+                                {!product
+                                    ? hasDraft
+                                        ? `${draftCount} variantes: ${draftSummary}. O estoque você lança em cada uma depois de salvar.`
+                                        : "Tamanho, cor, sabor... Escolha agora e o produto já nasce com todas as combinações."
+                                    : hasNoVariations(product)
+                                      ? "Este produto ainda não tem variações."
+                                      : `${product.variations.length} variantes · ${totalStock(product.variations)} unidades`}
+                            </p>
+                        </div>
+
+                        {product ? (
+                            <Link
+                                to={`/products/${product.id}/variants`}
+                                onClick={onClose}
+                                className="btn btn-secondary btn-sm"
+                            >
+                                {hasNoVariations(product) ? "Adicionar variações" : "Gerenciar variações"}
+                            </Link>
+                        ) : (
+                            <div className="flex gap-2">
+                                {hasDraft && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setVariationSelection(null)}
+                                        className="btn btn-ghost btn-sm"
+                                    >
+                                        Remover
+                                    </button>
+                                )}
+                                <button
+                                    type="button"
+                                    onClick={openGenerator}
+                                    className={`btn btn-sm ${hasDraft ? "btn-secondary" : "btn-primary"}`}
+                                >
+                                    {hasDraft ? "Editar" : "Adicionar variações"}
+                                </button>
+                            </div>
+                        )}
+                    </div>
+                </div>
+
+                {hasDraft ? (
+                    <p className="text-sm text-slate-500 sm:col-span-2">
+                        Com variações, o código de barras e o estoque ficam em cada variante.
+                    </p>
+                ) : !product || product.variations.length === 1 ? (
                     <div className="sm:col-span-2">
                         <label className={labelClass}>Código de barras (opcional)</label>
                         <input
@@ -294,31 +410,7 @@ export function ProductFormModal({
                     </p>
                 )}
 
-                <div className="rounded-xl border border-slate-200 p-3 sm:col-span-2">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                            <p className="text-sm font-medium text-slate-900">Variações</p>
-                            <p className="text-xs text-slate-500">
-                                {!product
-                                    ? "Tamanho, cor, sabor... Salve o produto para adicionar."
-                                    : hasNoVariations(product)
-                                      ? "Este produto ainda não tem variações."
-                                      : `${product.variations.length} variantes · ${totalStock(product.variations)} unidades`}
-                            </p>
-                        </div>
-                        {product && (
-                            <Link
-                                to={`/products/${product.id}/variants`}
-                                onClick={onClose}
-                                className="btn btn-secondary btn-sm"
-                            >
-                                {hasNoVariations(product) ? "Adicionar variações" : "Gerenciar variações"}
-                            </Link>
-                        )}
-                    </div>
-                </div>
-
-                {!product && (
+                {!product && !hasDraft && (
                     <div>
                         <label className={labelClass}>Estoque inicial</label>
                         <input
@@ -342,7 +434,7 @@ export function ProductFormModal({
                     />
                 </div>
 
-                {!product && (
+                {!product && !hasDraft && (
                     <div>
                         <label className={labelClass}>Validade do estoque inicial</label>
                         <input
@@ -407,6 +499,7 @@ export function ProductFormModal({
                     </button>
                     <button
                         type="submit"
+                        disabled={saving}
                         className="btn btn-primary"
                     >
                         {product ? "Salvar alterações" : "Adicionar produto"}
@@ -414,5 +507,20 @@ export function ProductFormModal({
                 </div>
             </form>
         </Modal>
+
+        {showGenerator && !product && (
+            <VariationGeneratorModal
+                product={null}
+                types={variationTypes}
+                initialSelection={variationSelection ?? undefined}
+                onClose={() => setShowGenerator(false)}
+                onTypesChanged={async () => setVariationTypes(await getVariationTypes())}
+                onSelect={(selection) => {
+                    setVariationSelection(selection)
+                    setShowGenerator(false)
+                }}
+            />
+        )}
+        </>
     )
 }
