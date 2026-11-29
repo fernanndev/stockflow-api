@@ -323,23 +323,27 @@ export function ProductsPage() {
                                                 onMissingCost={() => openEdit(product)}
                                             />
                                         </td>
-                                        <td className="whitespace-nowrap px-3 py-3 text-right">
-                                            <span className="font-medium text-slate-900">
-                                                {product.stock_quantity}
-                                            </span>
-                                            <span className="text-slate-500">
-                                                {" "}
-                                                / mín. {product.minimum_stock}
+                                        <td className="px-3 py-3 text-right">
+                                            <span className="whitespace-nowrap">
+                                                <span className="font-medium text-slate-900">
+                                                    {product.stock_quantity}
+                                                </span>
+                                                <span className="text-slate-500">
+                                                    {" "}
+                                                    / mín. {product.minimum_stock}
+                                                </span>
                                             </span>
                                             <StockBadge
                                                 quantity={product.stock_quantity}
                                                 minimum={product.minimum_stock}
                                             />
                                         </td>
-                                        <td className="whitespace-nowrap px-3 py-3 text-slate-600">
+                                        <td className="px-3 py-3 text-slate-600">
                                             {product.expiration_date ? (
                                                 <>
-                                                    {formatDate(product.expiration_date)}
+                                                    <span className="whitespace-nowrap">
+                                                        {formatDate(product.expiration_date)}
+                                                    </span>
                                                     <ExpirationBadge isoDate={product.expiration_date} />
                                                 </>
                                             ) : (
