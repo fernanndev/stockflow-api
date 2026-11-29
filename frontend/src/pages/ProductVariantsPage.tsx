@@ -30,6 +30,7 @@ import {
     isLegacy,
     isTyped,
     optionsLabel,
+    stockTargets,
     totalStock,
     typesInUse,
     variationMatches,
@@ -361,14 +362,7 @@ export function ProductVariantsPage() {
 
     const filterOptions = usedTypes.flatMap((type) => type.options)
 
-    // what can receive stock: the real variations (the empty default one only gets in the way)
-    const bulkVariations = variations.filter(
-        (variation) =>
-            isTyped(variation) ||
-            typed.length === 0 ||
-            variation.name !== DEFAULT_VARIATION_NAME ||
-            variation.stock_quantity > 0,
-    )
+    const bulkVariations = stockTargets(product)
 
     return (
         <div className="mx-auto max-w-6xl px-4 py-6 sm:px-8 sm:py-8">

@@ -10,6 +10,8 @@ interface MovementFormModalProps {
     defaultProductId: number
     onClose: () => void
     onSaved: (message: string) => void
+    // an entry for a product with several variations can be typed for all of them at once
+    onBulk: (product: Product) => void
 }
 
 type MovementType = "in" | "out"
@@ -44,6 +46,7 @@ export function MovementFormModal({
     defaultProductId,
     onClose,
     onSaved,
+    onBulk,
 }: MovementFormModalProps) {
     const [productId, setProductId] = useState(defaultProductId)
     // 0 = not chosen yet (only matters when the product has several variations)
@@ -244,9 +247,27 @@ export function MovementFormModal({
                     )}
                 </div>
 
+                {selectedProduct && variations.length > 1 && type === "in" && (
+                    <div className="rounded-xl border border-brand-100 bg-brand-50 p-3">
+                        <p className="text-sm text-slate-800">
+                            Este produto tem <strong>{variations.length} variantes</strong>. Em vez de
+                            lançar uma por uma, digite a quantidade de várias de uma vez.
+                        </p>
+                        <button
+                            type="button"
+                            onClick={() => onBulk(selectedProduct)}
+                            className="btn btn-primary mt-3 w-full"
+                        >
+                            Lançar várias variantes de uma vez
+                        </button>
+                    </div>
+                )}
+
                 {variations.length > 1 && (
                     <div>
-                        <label className={labelClass}>Variação</label>
+                        <label className={labelClass}>
+                            {type === "in" ? "Ou escolha uma só variação" : "Variação"}
+                        </label>
                         <select
                             value={variationId}
                             onChange={(e) => handleVariationChange(Number(e.target.value))}

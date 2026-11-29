@@ -2,13 +2,16 @@ import {  useCallback ,useEffect, useState } from "react"
 import { Link, useSearchParams } from "react-router-dom"
 import { getProducts } from "../api/products"
 import { getStockMovements } from "../api/stockMovements"
+import { getVariationTypes } from "../api/variationTypes"
+import { BulkStockModal } from "../components/BulkStockModal"
 import { MovementFormModal } from "../components/MovementFormModal"
 import { MovementSummaryModal } from "../components/MovementSummaryModal"
 import { Notice } from "../components/Notice"
 import { Pagination } from "../components/Pagination"
 import { useNotice } from "../hooks/useNotice"
-import type { Product, StockMovement } from "../types"
+import type { Product, StockMovement, VariationType } from "../types"
 import { normalizeText } from "../utils/format"
+import { isTyped, stockTargets, typesInUse } from "../utils/variations"
 import { REASON_LABELS } from "../utils/movements" 
 
 const PAGE_SIZE = 15
@@ -39,6 +42,8 @@ export function StockMovementsPage() {
     const [showForm, setShowForm] = useState(false)
     const { notice, showNotice } = useNotice()
     const [selectedMovement, setSelectedMovement] = useState<StockMovement | null>(null)
+    // the product whose variations are being launched together, with the types for the grid
+    const [bulk, setBulk] = useState<{ product: Product; types: VariationType[] } | null>(null)
 
     function setFilter(key: string, value: string) {
         const next = new URLSearchParams(searchParams)
@@ -97,6 +102,21 @@ export function StockMovementsPage() {
         await loadData()
         showNotice(message)
     }
+
+    async function handleBulk(product: Product) {
+        try {
+            const types = await getVariationTypes()
+
+            setShowForm(false)
+            setBulk({ product, types })
+        } catch {
+            setError("Não foi possível carregar os tipos de variação.")
+        }
+    }
+
+    // the product of the open stock entry, always the freshest copy after a reload
+    const bulkProduct = bulk ? (products.find((item) => item.id === bulk.product.id) ?? bulk.product) : null
+    const bulkUsedTypes = bulkProduct ? typesInUse(bulkProduct.variations.filter(isTyped), bulk?.types ?? []) : []
 
     return (
         <div className="mx-auto max-w-6xl px-4 py-6 sm:px-8 sm:py-8">
@@ -276,7 +296,24 @@ export function StockMovementsPage() {
                 defaultProductId={productId ?? 0}
                 onClose={() => setShowForm(false)}
                 onSaved={handleSaved}
+                onBulk={handleBulk}
             />
+
+            {bulk && bulkProduct && (
+                <BulkStockModal
+                    product={bulkProduct}
+                    types={bulk.types}
+                    variations={stockTargets(bulkProduct)}
+                    gridTypes={bulkUsedTypes.length === 2 ? [bulkUsedTypes[0], bulkUsedTypes[1]] : null}
+                    onClose={() => setBulk(null)}
+                    onRefresh={loadData}
+                    onDone={async (message) => {
+                        setBulk(null)
+                        await loadData()
+                        showNotice(message)
+                    }}
+                />
+            )}
 
             {selectedMovement && (
                 <MovementSummaryModal

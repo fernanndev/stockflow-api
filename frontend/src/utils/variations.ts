@@ -30,6 +30,19 @@ export function hasNoVariations(product: Product): boolean {
     )
 }
 
+// what can receive stock: the real variations (the empty default one only gets in the way)
+export function stockTargets(product: Product): Variation[] {
+    const hasTyped = product.variations.some(isTyped)
+
+    return product.variations.filter(
+        (variation) =>
+            isTyped(variation) ||
+            !hasTyped ||
+            variation.name !== DEFAULT_VARIATION_NAME ||
+            variation.stock_quantity > 0,
+    )
+}
+
 // "Tamanho G · Cor Preta"
 export function optionsLabel(variation: Variation): string {
     return variation.options.map((option) => `${option.type_name} ${option.name}`).join(" · ")
