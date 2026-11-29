@@ -248,7 +248,7 @@ export function ProductFormModal({
                 </div>
 
                 <div>
-                    <label className={labelClass}>Custo (opcional)</label>
+                    <label className={labelClass}>Custo (para calcular o lucro)</label>
                     <input
                         type="number"
                         step="0.01"

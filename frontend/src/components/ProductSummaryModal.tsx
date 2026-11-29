@@ -60,7 +60,7 @@ export function ProductSummaryModal({
                     {product.cost_price !== null ? formatCurrency(product.cost_price) : "—"}
                 </Field>
                 <Field label="Lucro por unidade">
-                    <ProfitValue value={product.unit_profit} />
+                    <ProfitValue value={product.unit_profit} onMissingCost={onEdit} />
                 </Field>
                 <Field label="Estoque">
                     {product.stock_quantity}

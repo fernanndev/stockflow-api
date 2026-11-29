@@ -21,7 +21,14 @@ import { useNotice } from "../hooks/useNotice"
 
 import type { Category, Product } from "../types"
 
-import { daysUntil, EXPIRING_SOON_DAYS, formatDate } from "../utils/date"
+import {
+    daysSince,
+    daysUntil,
+    EXPIRING_SOON_DAYS,
+    formatDate,
+    formatDateTime,
+    formatDaysAgo,
+} from "../utils/date"
 import { formatCurrency, normalizeText } from "../utils/format"
 import { getImageUrl } from "../utils/image" 
 import { isStalled } from "../utils/products"
@@ -261,6 +268,7 @@ export function ProductsPage() {
                                     <th className="px-3 py-3 text-right font-medium">Lucro</th>
                                     <th className="px-3 py-3 text-right font-medium">Estoque</th>
                                     <th className="px-3 py-3 font-medium">Validade</th>
+                                    <th className="px-3 py-3 font-medium">Cadastro</th>
                                     <th className="px-3 py-3 text-right font-medium">Ações</th>
                                 </tr>
                             </thead>
@@ -301,7 +309,10 @@ export function ProductsPage() {
                                             {formatCurrency(product.price)}
                                         </td>
                                         <td className="px-3 py-3 text-right">
-                                            <ProfitValue value={product.unit_profit} />
+                                            <ProfitValue
+                                                value={product.unit_profit}
+                                                onMissingCost={() => openEdit(product)}
+                                            />
                                         </td>
                                         <td className="whitespace-nowrap px-3 py-3 text-right">
                                             <span className="font-medium text-slate-900">
@@ -325,6 +336,12 @@ export function ProductsPage() {
                                             ) : (
                                                 "—"
                                             )}
+                                        </td>
+                                        <td className="whitespace-nowrap px-3 py-3 text-slate-600">
+                                            {formatDateTime(product.created_at)}
+                                            <p className="text-xs text-slate-400">
+                                                {formatDaysAgo(daysSince(product.created_at))}
+                                            </p>
                                         </td>
                                         <td className="whitespace-nowrap px-3 py-3">
                                             <div className="flex justify-end gap-3 text-sm font-medium">
@@ -411,7 +428,10 @@ export function ProductsPage() {
                                             Lucro por unidade
                                         </dt>
                                         <dd className="mt-0.5 font-medium">
-                                            <ProfitValue value={product.unit_profit} />
+                                            <ProfitValue
+                                                value={product.unit_profit}
+                                                onMissingCost={() => openEdit(product)}
+                                            />
                                         </dd>
                                     </div>
                                     <div className="col-span-2">
@@ -429,6 +449,18 @@ export function ProductsPage() {
                                             ) : (
                                                 <span className="text-slate-500">Sem validade</span>
                                             )}
+                                        </dd>
+                                    </div>
+                                    <div className="col-span-2">
+                                        <dt className="text-xs font-medium text-slate-500">
+                                            Cadastrado em
+                                        </dt>
+                                        <dd className="mt-0.5 text-slate-900">
+                                            {formatDateTime(product.created_at)}
+                                            <span className="text-slate-400">
+                                                {" "}
+                                                ({formatDaysAgo(daysSince(product.created_at))})
+                                            </span>
                                         </dd>
                                     </div>
                                 </dl>

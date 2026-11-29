@@ -857,7 +857,7 @@ export function NewSalePage() {
                                                   : "text-red-700"
                                         }`}
                                     >
-                                        {costKnown ? formatCurrency(profitCents / 100) : "—"}
+                                        {costKnown ? formatCurrency(profitCents / 100) : "Sem custo"}
                                     </dd>
                                 </div>
                                 <div className="flex items-baseline justify-between border-t border-slate-100 pt-2">
