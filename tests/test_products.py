@@ -13,6 +13,7 @@ def test_updating_a_product_does_not_change_its_stock_quantity(client, auth_head
         json={
             "name": "Renamed",
             "price": 120.0,
+            "cost_price": 1.0,
             "minimum_stock": 4,
             "size": None,
             "category_id": category["id"],

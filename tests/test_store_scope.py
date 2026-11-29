@@ -89,7 +89,7 @@ def test_a_product_can_only_use_a_category_of_its_own_store(client, auth_headers
 
     from_b = client.post(
         "/products/",
-        json={"name": "Whey", "price": 100.0, "category_id": category["id"]},
+        json={"name": "Whey", "price": 100.0, "cost_price": 1.0, "category_id": category["id"]},
         headers=in_store(auth_headers, store_b),
     )
 
@@ -125,7 +125,7 @@ def test_each_store_only_sees_its_own_products(client, auth_headers, engine):
 
     updated = client.put(
         f"/products/{product['id']}",
-        json={"name": "Hacked", "price": 1.0, "size": None, "category_id": category_b["id"]},
+        json={"name": "Hacked", "price": 2.0, "cost_price": 1.0, "size": None, "category_id": category_b["id"]},
         headers=from_b,
     )
     deleted = client.delete(f"/products/{product['id']}", headers=from_b)
@@ -152,7 +152,8 @@ def test_the_same_barcode_can_be_used_in_two_stores_but_not_twice_in_one(
         "/products/",
         json={
             "name": "C",
-            "price": 1.0,
+            "price": 2.0,
+            "cost_price": 1.0,
             "category_id": first["category"]["id"],
             "barcode": "7890001",
         },

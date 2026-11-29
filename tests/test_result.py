@@ -1,4 +1,4 @@
-from tests.helpers import create_category, create_product, post_sale, register_movement
+from tests.helpers import clear_cost, create_category, create_product, post_sale, register_movement
 
 
 def pay(amount):
@@ -65,9 +65,12 @@ def test_the_result_adds_the_revenue_and_subtracts_every_cost(client, auth_heade
     }
 
 
-def test_items_without_a_cost_are_counted_so_the_profit_is_not_trusted(client, auth_headers):
+def test_items_without_a_cost_are_counted_so_the_profit_is_not_trusted(
+    client, auth_headers, engine
+):
     category = create_category(client, auth_headers)
     product = create_product(client, auth_headers, category["id"], price=100.0)
+    clear_cost(engine, product["id"])
 
     post_sale(
         client,

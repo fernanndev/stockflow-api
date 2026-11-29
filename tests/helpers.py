@@ -1,3 +1,5 @@
+from sqlalchemy import text
+
 def create_category(client, headers, name="Supplements"):
     response = client.post("/categories/", json={"name": name}, headers=headers)
     assert response.status_code == 201
@@ -8,6 +10,7 @@ def create_product(client, headers, category_id, **overrides):
     payload = {
         "name": "Whey",
         "price": 100.0,
+        "cost_price": 60.0,
         "stock_quantity": 10,
         "minimum_stock": 2,
         "category_id": category_id,
@@ -60,3 +63,10 @@ def register_movement(client, headers, product_id, movement_type, quantity, **ex
     payload.update(extra)
 
     return client.post("/stock-movements/", json=payload, headers=headers)
+
+def clear_cost(engine, product_id):
+    # the API now requires a cost, but products created before that have none
+    with engine.begin() as connection:
+        connection.execute(
+            text("UPDATE products SET cost_price = NULL WHERE id = :id"), {"id": product_id}
+        )

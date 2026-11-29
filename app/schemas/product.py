@@ -1,5 +1,5 @@
 from datetime import date, datetime
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.schemas.category import CategoryResponse
 from app.schemas.variation import Barcode, VariationResponse
@@ -8,7 +8,7 @@ class ProductCreate(BaseModel):
     name: str
     description: str | None = None
     price: float
-    cost_price: float | None = None
+    cost_price: float = Field(ge=0)
     stock_quantity: int = 0
     minimum_stock: int = 0
     size: str | None = None
@@ -40,7 +40,7 @@ class ProductUpdate(BaseModel):
     name: str
     description: str | None = None
     price: float
-    cost_price: float | None = None
+    cost_price: float = Field(ge=0)
     minimum_stock: int = 0
     size: str | None
     category_id: int

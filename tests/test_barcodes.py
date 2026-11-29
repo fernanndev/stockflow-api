@@ -50,7 +50,7 @@ def test_a_barcode_cannot_be_used_twice(client, auth_headers):
     on_variation = add_variation(client, auth_headers, other["id"], name="Blue", barcode="111")
     on_product = client.post(
         "/products/",
-        json={"name": "Bar", "price": 5.0, "category_id": category["id"], "barcode": "111"},
+        json={"name": "Bar", "price": 5.0, "cost_price": 1.0, "category_id": category["id"], "barcode": "111"},
         headers=auth_headers,
     )
 
@@ -86,6 +86,7 @@ def test_the_barcode_of_a_single_variation_product_is_edited_with_the_product(
     payload = {
         "name": "Whey",
         "price": 100.0,
+        "cost_price": 1.0,
         "size": None,
         "category_id": category["id"],
         "barcode": "999",
@@ -110,6 +111,7 @@ def test_a_product_with_several_variations_has_no_barcode_of_its_own(client, aut
     payload = {
         "name": "Whey",
         "price": 100.0,
+        "cost_price": 1.0,
         "size": None,
         "category_id": category["id"],
         "barcode": "888",
