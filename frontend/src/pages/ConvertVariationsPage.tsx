@@ -110,7 +110,48 @@ export function ConvertVariationsPage() {
         .map((typeId) => types.find((type) => type.id === typeId))
         .filter((type): type is VariationType => type !== undefined)
 
-    const isReady = (row: Row) => shownTypes.length > 0 && shownTypes.every((type) => row.choice[type.id])
+    const isComplete = (row: Row) =>
+        shownTypes.length > 0 && shownTypes.every((type) => row.choice[type.id])
+
+    const combinationOf = (row: Row) =>
+        shownTypes
+            .map((type) => Number(row.choice[type.id]))
+            .sort((a, b) => a - b)
+            .join("|")
+
+    // two lines that end up as the same combination (G Preta / Preta G) cannot both be converted,
+    // and neither can one that repeats a variation the product already has made of options
+    const takenBy = new Map<string, string>()
+
+    for (const variation of product?.variations ?? []) {
+        if (variation.options.length > 0) {
+            takenBy.set(
+                variation.options
+                    .map((option) => option.id)
+                    .sort((a, b) => a - b)
+                    .join("|"),
+                variation.name,
+            )
+        }
+    }
+
+    // row -> the name it repeats (the first line wins)
+    const repeats = new Map<number, string>()
+
+    for (const row of rows) {
+        if (!isComplete(row)) continue
+
+        const key = combinationOf(row)
+        const owner = takenBy.get(key)
+
+        if (owner !== undefined) {
+            repeats.set(row.variationId, owner)
+        } else {
+            takenBy.set(key, row.name)
+        }
+    }
+
+    const isReady = (row: Row) => isComplete(row) && !repeats.has(row.variationId)
     const ready = rows.filter(isReady)
     const pending = rows.length - ready.length
 
@@ -167,7 +208,7 @@ export function ConvertVariationsPage() {
                 </p>
             </div>
 
-            {error && (
+            {error && rows.length === 0 && (
                 <p role="alert" className="mb-4 text-sm text-red-600">
                     {error}
                 </p>
@@ -222,9 +263,11 @@ export function ConvertVariationsPage() {
                                         <p className="text-xs text-slate-500">
                                             {rowReady
                                                 ? `Vai virar: ${futureName(row)}`
-                                                : Object.keys(row.choice).length === 0
-                                                  ? "Não entendemos este nome"
-                                                  : "Entendemos só uma parte: complete"}
+                                                : repeats.has(row.variationId)
+                                                  ? `Igual a "${repeats.get(row.variationId)}": deixe como variação antiga ou escolha outra combinação`
+                                                  : Object.keys(row.choice).length === 0
+                                                    ? "Não entendemos este nome"
+                                                    : "Entendemos só uma parte: complete"}
                                         </p>
                                     </div>
 
@@ -254,12 +297,22 @@ export function ConvertVariationsPage() {
                                                 : "bg-amber-100 text-amber-900"
                                         }`}
                                     >
-                                        {rowReady ? "Pronta" : "Revisar"}
+                                        {rowReady
+                                            ? "Pronta"
+                                            : repeats.has(row.variationId)
+                                              ? "Repetida"
+                                              : "Revisar"}
                                     </span>
                                 </li>
                             )
                         })}
                     </ul>
+
+                    {error && (
+                        <p role="alert" className="text-sm text-red-600">
+                            {error}
+                        </p>
+                    )}
 
                     <div className="flex flex-wrap items-center justify-end gap-3 border-t border-slate-100 pt-4">
                         {pending > 0 && (
