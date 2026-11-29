@@ -544,6 +544,13 @@ export function ProductVariantsPage() {
                                     columnType={usedTypes[1]}
                                     onEntry={setEntryVariation}
                                 />
+                            ) : usedTypes.length === 1 ? (
+                                // one type only: groups of one variant each would just repeat the list
+                                visibleTyped.length > 0 && (
+                                    <section className="overflow-hidden rounded-xl border border-slate-200 bg-surface">
+                                        <ul>{visibleTyped.map(renderRow)}</ul>
+                                    </section>
+                                )
                             ) : (
                                 groups.map((group, index) => {
                                     const expanded = searching || (open[group.option.id] ?? index === 0)

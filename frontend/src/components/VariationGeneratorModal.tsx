@@ -12,7 +12,13 @@ import {
 
 import type { GenerationPreview, Product, VariationType } from "../types"
 import { variationErrorMessage } from "../utils/variationErrors"
-import { HARD_LIMIT, SOFT_LIMIT, typesInUse } from "../utils/variations"
+import {
+    HARD_LIMIT,
+    SOFT_LIMIT,
+    isColorType,
+    looksLikeColor,
+    typesInUse,
+} from "../utils/variations"
 
 import { Icon } from "./Icon"
 import { Modal } from "./Modal"
@@ -150,13 +156,10 @@ export function VariationGeneratorModal({
             current.includes(typeId) ? current.filter((id) => id !== typeId) : [...current, typeId],
         )
 
-        // a type picked for the first time starts with all its options marked
+        // a type picked for the first time starts with nothing marked: each product has only
+        // some of the options, and the user marks the ones in stock on the next step
         if (!selected[typeId]) {
-            const type = types.find((item) => item.id === typeId)
-            setSelected((current) => ({
-                ...current,
-                [typeId]: type?.options.map((option) => option.id) ?? [],
-            }))
+            setSelected((current) => ({ ...current, [typeId]: [] }))
         }
     }
 
@@ -288,8 +291,20 @@ export function VariationGeneratorModal({
 
     let title = editMode ? "Adicionar tipo ou opção" : "Adicionar variações"
 
-    if (step === 1) title = "Quais tipos este produto tem?"
-    if (step === 2) title = "Quais opções valem para este produto?"
+    const activeIndex = activeType ? chosenTypes.findIndex((type) => type.id === activeType.id) : -1
+    const nextType = activeIndex >= 0 ? chosenTypes[activeIndex + 1] : undefined
+
+    // mistakes like "Preto" inside "Tamanho" are warned about, never blocked
+    const typedOptionNames = newTypeOptions
+        .split(",")
+        .map((item) => item.trim())
+        .filter(Boolean)
+    const newTypeLooksWrong = !isColorType(newTypeName) && typedOptionNames.some(looksLikeColor)
+    const newOptionLooksWrong =
+        activeType !== null && !isColorType(activeType.name) && looksLikeColor(newOptionName)
+
+    if (step === 1) title = "O que muda neste produto?"
+    if (step === 2) title = activeType ? `Quais opções de ${activeType.name}?` : "Quais opções?"
     if (step === 3) {
         title = draft
             ? `Este produto terá ${combos} ${combos === 1 ? "variante" : "variantes"}`
@@ -331,9 +346,18 @@ export function VariationGeneratorModal({
             <div className="space-y-4">
                 {step === 1 && (
                     <>
-                        <p className="text-sm text-slate-500">
-                            Escolha um ou mais. Tamanho e Cor juntos é o mais comum.
-                        </p>
+                        <div className="rounded-xl border border-brand-100 bg-brand-50 p-3 text-sm text-slate-800">
+                            <p>
+                                <strong>Tipo</strong> é o que muda de um item para outro do mesmo
+                                produto, como Tamanho ou Cor. Marque abaixo os tipos que este
+                                produto tem.
+                            </p>
+                            <p className="mt-1.5 text-slate-600">
+                                No próximo passo você escolhe, para cada tipo, só as{" "}
+                                <strong>opções</strong> que tem em estoque (por exemplo, P e M em
+                                Tamanho; Preto e Branco em Cor).
+                            </p>
+                        </div>
 
                         <ul className="space-y-2">
                             {types.map((type) => {
@@ -388,30 +412,48 @@ export function VariationGeneratorModal({
                                 onSubmit={handleCreateType}
                                 className="card space-y-3 p-4"
                             >
+                                <p className="text-sm font-semibold text-slate-900">
+                                    Criar um tipo novo
+                                </p>
                                 <div>
                                     <label htmlFor="new-type-name" className="ui-label">
-                                        Nome do novo tipo
+                                        1. O que muda no produto?
                                     </label>
                                     <input
                                         id="new-type-name"
                                         value={newTypeName}
                                         onChange={(event) => setNewTypeName(event.target.value)}
                                         maxLength={50}
-                                        placeholder="Ex.: Tamanho"
+                                        placeholder="Ex.: Cor"
                                         className="ui-input w-full"
                                     />
+                                    <p className="mt-1 text-xs text-slate-500">
+                                        Só o nome: Tamanho, Cor, Sabor, Estampa…
+                                    </p>
                                 </div>
                                 <div>
                                     <label htmlFor="new-type-options" className="ui-label">
-                                        Opções (separe por vírgula)
+                                        2. Quais são as opções desse tipo?
                                     </label>
                                     <input
                                         id="new-type-options"
                                         value={newTypeOptions}
                                         onChange={(event) => setNewTypeOptions(event.target.value)}
-                                        placeholder="Ex.: P, M, G, GG"
+                                        placeholder="Ex.: Preto, Branco, Amarelo"
                                         className="ui-input w-full"
                                     />
+                                    <p className="mt-1 text-xs text-slate-500">
+                                        Separe por vírgula. Pode ser a lista completa da loja: em
+                                        cada produto você marca só as que tem. Dá para adicionar mais
+                                        depois.
+                                    </p>
+                                    {newTypeLooksWrong && (
+                                        <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900">
+                                            Parece que há cores nas opções de “{newTypeName.trim() || "este tipo"}”.
+                                            Cor é um tipo à parte: crie um tipo chamado “Cor” para
+                                            elas, assim Tamanho e Cor não se misturam.
+                                        </p>
+                                    )}
                                 </div>
                                 <div className="flex justify-end gap-3">
                                     {types.length > 0 && (
@@ -471,13 +513,24 @@ export function VariationGeneratorModal({
                             </div>
                         )}
 
+                        <p className="text-sm text-slate-600">
+                            Toque nas opções de <strong>{activeType.name}</strong> que este produto
+                            tem. As que ficarem em branco <strong>não</strong> serão criadas.
+                            {chosenTypes.length > 1 && (
+                                <>
+                                    {" "}
+                                    (Tipo {activeIndex + 1} de {chosenTypes.length}.)
+                                </>
+                            )}
+                        </p>
+
                         <div className="flex flex-wrap items-center justify-between gap-2">
                             <h3 className="text-sm font-semibold text-slate-900">
                                 {activeType.name}
                             </h3>
                             <span className="text-sm text-slate-500">
                                 {chosenOptionIds(activeType).length} de {activeType.options.length}{" "}
-                                selecionadas
+                                marcadas
                             </span>
                         </div>
 
@@ -514,35 +567,59 @@ export function VariationGeneratorModal({
                                             typeName={activeType.name}
                                             optionName={option.name}
                                         />
-                                        {on && <Icon name="check" className="h-3.5 w-3.5" />}
+                                        {on ? (
+                                            <Icon name="check" className="h-3.5 w-3.5" />
+                                        ) : (
+                                            <span
+                                                aria-hidden="true"
+                                                className="h-3.5 w-3.5 rounded-full border border-slate-400"
+                                            />
+                                        )}
                                         {option.name}
                                     </button>
                                 )
                             })}
                         </div>
 
-                        <form onSubmit={handleAddOption} className="flex gap-2">
-                            <input
-                                value={newOptionName}
-                                onChange={(event) => setNewOptionName(event.target.value)}
-                                maxLength={50}
-                                placeholder={`Adicionar nova opção em ${activeType.name}`}
-                                aria-label="Nova opção"
-                                className="ui-input min-w-0 flex-1"
-                            />
-                            <button
-                                type="submit"
-                                disabled={busy}
-                                aria-label="Adicionar opção"
-                                className="btn btn-secondary"
-                            >
-                                <Icon name="plus" className="h-4 w-4" />
-                            </button>
-                        </form>
+                        {activeType.options.length === 0 && (
+                            <p className="text-sm text-slate-500">
+                                Este tipo ainda não tem opções. Adicione a primeira abaixo.
+                            </p>
+                        )}
+
+                        <div>
+                            <p className="mb-1.5 text-xs font-medium text-slate-500">
+                                Falta alguma opção de {activeType.name} na lista?
+                            </p>
+                            <form onSubmit={handleAddOption} className="flex gap-2">
+                                <input
+                                    value={newOptionName}
+                                    onChange={(event) => setNewOptionName(event.target.value)}
+                                    maxLength={50}
+                                    placeholder={`Nova opção de ${activeType.name}`}
+                                    aria-label="Nova opção"
+                                    className="ui-input min-w-0 flex-1"
+                                />
+                                <button
+                                    type="submit"
+                                    disabled={busy}
+                                    aria-label="Adicionar opção"
+                                    className="btn btn-secondary"
+                                >
+                                    <Icon name="plus" className="h-4 w-4" />
+                                </button>
+                            </form>
+                            {newOptionLooksWrong && (
+                                <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900">
+                                    “{newOptionName.trim()}” parece uma cor. Se for, ela deve ficar no
+                                    tipo “Cor”, não em {activeType.name}.
+                                </p>
+                            )}
+                        </div>
 
                         {chosenOptionIds(activeType).length === 0 && (
                             <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-                                Marque pelo menos uma opção.
+                                Marque pelo menos uma opção de {activeType.name}.
                             </p>
                         )}
                     </>
@@ -706,7 +783,15 @@ export function VariationGeneratorModal({
                     ) : (
                         <button
                             type="button"
-                            onClick={() => goTo((step - 1) as Step)}
+                            onClick={() => {
+                                // inside the options step, back means the previous type first
+                                if (step === 2 && activeIndex > 0) {
+                                    setActiveTypeId(chosenTypes[activeIndex - 1].id)
+                                    return
+                                }
+
+                                goTo((step - 1) as Step)
+                            }}
                             className="btn btn-ghost"
                         >
                             Voltar
@@ -724,7 +809,21 @@ export function VariationGeneratorModal({
                         </button>
                     )}
 
-                    {step === 2 && (
+                    {step === 2 && nextType && activeType && (
+                        <button
+                            type="button"
+                            disabled={chosenOptionIds(activeType).length === 0}
+                            onClick={() => {
+                                setError(null)
+                                setActiveTypeId(nextType.id)
+                            }}
+                            className="btn btn-primary"
+                        >
+                            Próximo: {nextType.name}
+                        </button>
+                    )}
+
+                    {step === 2 && !nextType && (
                         <button
                             type="button"
                             disabled={combos === 0}

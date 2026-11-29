@@ -160,6 +160,11 @@ export function isColorType(typeName: string): boolean {
     return name === "cor" || name === "cores"
 }
 
+// "Preto" typed inside Tamanho is almost always a mistake: colors belong to their own type
+export function looksLikeColor(optionName: string): boolean {
+    return normalizeText(optionName) in SWATCHES
+}
+
 export function swatchColor(typeName: string, optionName: string): string | null {
     if (!isColorType(typeName)) return null
 
