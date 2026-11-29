@@ -15,12 +15,71 @@ export interface Lot {
     expiration_date: string | null
 }
 
+// one option of a variation, with the type it belongs to (Tamanho: G)
+export interface VariationOptionRef {
+    id: number
+    name: string
+    type_id: number
+    type_name: string
+}
+
 export interface Variation {
     id: number
     name: string
     stock_quantity: number
     lots: Lot[]
     barcode: string | null
+    // empty for old variations typed by hand ("G Preta")
+    options: VariationOptionRef[]
+}
+
+export interface VariationOption {
+    id: number
+    name: string
+    position: number
+    // how many variations use this option
+    usage_count: number
+}
+
+export interface VariationType {
+    id: number
+    name: string
+    usage_count: number
+    options: VariationOption[]
+}
+
+export interface PlannedVariation {
+    name: string
+    option_ids: number[]
+    // already exists in the product: it is skipped, never recreated
+    exists: boolean
+}
+
+export interface GenerationPreview {
+    total: number
+    to_create: number
+    existing: number
+    removes_default: boolean
+    variations: PlannedVariation[]
+}
+
+export interface GenerationResult {
+    created: number
+    skipped: number
+    removed_default: boolean
+    variations: Variation[]
+}
+
+export interface ConversionSuggestion {
+    variation_id: number
+    name: string
+    option_ids: number[]
+    matched: boolean
+}
+
+export interface ConversionResult {
+    converted: number
+    variations: Variation[]
 }
 
 export interface Product {

@@ -27,6 +27,7 @@ const MAIN_LINKS: NavItem[] = [
 const STOCK_LINKS: NavItem[] = [
     { to: "/products", label: "Produtos", icon: "box" },
     { to: "/categories", label: "Categorias", icon: "tag" },
+    { to: "/variation-types", label: "Tipos de variação", icon: "layers" },
     { to: "/stock-movements", label: "Movimentações", icon: "swap" },
     { to: "/packagings", label: "Embalagens", icon: "package" },
 ]
@@ -36,6 +37,7 @@ const MORE_LINKS: NavItem[] = [
     { to: "/customers", label: "Clientes", icon: "users" },
     { to: "/result", label: "Resultado", icon: "chart" },
     { to: "/categories", label: "Categorias", icon: "tag" },
+    { to: "/variation-types", label: "Variações", icon: "layers" },
     { to: "/stock-movements", label: "Movimentações", icon: "swap" },
     { to: "/packagings", label: "Embalagens", icon: "package" },
     { to: "/store-settings", label: "Loja", icon: "palette" },
