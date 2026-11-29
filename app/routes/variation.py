@@ -6,6 +6,8 @@ from app.auth.store import get_current_store
 from app.database.dependencies import get_db
 from app.models.store import Store
 from app.schemas.variation import VariationCreate, VariationResponse, VariationUpdate
+from app.schemas.variation_generation import GenerationPreview, GenerationResult, VariationGenerate
+from app.services.variation_generation_service import VariationGenerationService
 from app.services.variation_service import VariationService
 
 router = APIRouter(
@@ -36,3 +38,20 @@ def delete_variation(variation_id: int, store: Store = Depends(get_current_store
         VariationService(db, store.id).delete(variation_id)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.post("/products/{product_id}/variations/generate/preview", response_model=GenerationPreview)
+def preview_variations(product_id: int, data: VariationGenerate, store: Store = Depends(get_current_store), db: Session = Depends(get_db)):
+    try:
+        return VariationGenerationService(db, store.id).preview(product_id, data)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.post("/products/{product_id}/variations/generate", response_model=GenerationResult, status_code=status.HTTP_201_CREATED,)
+def generate_variations(product_id: int, data: VariationGenerate, store: Store = Depends(get_current_store), db: Session = Depends(get_db)):
+    try:
+        return VariationGenerationService(db, store.id).generate(product_id, data)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+

@@ -2,6 +2,7 @@ from sqlalchemy.orm import Query, Session, selectinload
 
 from app.models.product import Product
 from app.models.variation import Variation
+from app.models.variation_type import VariationOption
 
 class ProductRepository:
 
@@ -25,7 +26,12 @@ class ProductRepository:
     def list_all(self) -> list[Product]:
         return (
             self._query()
-            .options(selectinload(Product.variations).selectinload(Variation.lots))
+            .options(
+                selectinload(Product.variations).selectinload(Variation.lots),
+                selectinload(Product.variations)
+                .selectinload(Variation.options)
+                .selectinload(VariationOption.type),
+            )
             .all()
         )
 
