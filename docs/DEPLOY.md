@@ -220,6 +220,58 @@ Nunca use `down -v`: o `-v` **apaga os dados**.
 | "Muitas tentativas erradas" no login | O bloqueio de 5 erros em 5 minutos. Espere ou reinicie a API (`restart api`). |
 | Subiu mas está lento ao construir | Pouca memória: crie o swap (passo 4). |
 
+## 13. Demonstração pública (opcional)
+
+Um endereço onde **qualquer pessoa entra com um clique, sem senha**, e experimenta uma loja de exemplo. Os dados são fictícios e **apagados toda noite**, então ninguém consegue usar o sistema de graça de verdade.
+
+```
+ visitante ──► demo.sualoja.com.br ──► o MESMO Caddy do sistema ──► demo-api ──► demo-postgres
+                                                      └────────────► api ──────► postgres   (o sistema de verdade)
+```
+
+- **Não custa nada e não precisa de outro domínio**: é um subdomínio do que você já tem.
+- **Não se mistura com o sistema de verdade**: a demo tem banco, senha secreta e fotos próprios. Um acesso da demo nunca funciona no sistema real, e vice-versa.
+- A demo tem **limites de propósito**: não troca a senha, não envia fotos nem logos e não cria lojas ou usuários. O resto funciona (vender, cadastrar, ver o resultado...).
+- O Google não indexa a demo (`noindex`).
+
+### Montar (uma vez)
+
+1. **DNS** (registro.br): crie um registro `A` com nome `demo` apontando para o IP da VPS, igual ao do `app`. Teste com `ping demo.sualoja.com.br`.
+2. **No servidor**, abra o `.env` (`nano .env`) e acrescente (veja `.env.production.example`):
+
+   ```
+   DEMO_DOMAIN=demo.sualoja.com.br
+   DEMO_POSTGRES_PASSWORD=...     # gere com: openssl rand -hex 24
+   DEMO_SECRET_KEY=...            # gere com: openssl rand -hex 32
+   ```
+
+3. Atualize o sistema (`./deploy/update.sh vX.Y.Z`): o Caddy passa a atender o endereço da demo e pede o cadeado sozinho.
+4. Suba a demo e carregue os dados de exemplo:
+
+   ```bash
+   docker compose -f docker-compose.demo.yml up -d --build
+   ./deploy/demo-reset.sh
+   ```
+
+5. **Apagar toda noite** (cron, usuário `stockflow`: `crontab -e`):
+
+   ```
+   0 4 * * * cd /home/stockflow/stockflow-api && ./deploy/demo-reset.sh >> /home/stockflow/demo-reset.log 2>&1
+   ```
+
+Dali em diante, cada `./deploy/update.sh` também atualiza a demo sozinho. A demo **não entra no backup**: não há nada nela que valha guardar.
+
+### Comandos
+
+```bash
+./deploy/demo-reset.sh                                   # apagar tudo e recarregar agora
+docker compose -f docker-compose.demo.yml ps             # está rodando?
+docker compose -f docker-compose.demo.yml logs demo-api  # o que a API da demo diz
+docker compose -f docker-compose.demo.yml down -v        # desligar a demo e apagar os dados dela
+```
+
+Se a demo der problema, o sistema de verdade não é afetado: pode desligar a demo (`down -v`) a qualquer momento.
+
 ## Lista de segurança
 
 - [ ] Login por senha e como root desligados no SSH

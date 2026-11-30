@@ -1,0 +1,59 @@
+# The public demonstration: its own database and API, nothing shared with the real system.
+#   docker compose -f docker-compose.demo.yml up -d --build
+#   ./deploy/demo-reset.sh        (loads the made-up store; cron runs it every night)
+# The values come from the same .env file of the server (see .env.production.example).
+#
+# There is no "web" here: the Caddy of the real system (docker-compose.prod.yml) also answers
+# on DEMO_DOMAIN and forwards /api to demo-api, through the network below.
+name: stockflow-demo
+
+services:
+  demo-postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: stockflow
+      POSTGRES_USER: stockflow
+      POSTGRES_PASSWORD: ${DEMO_POSTGRES_PASSWORD:?write DEMO_POSTGRES_PASSWORD in the .env file}
+    volumes:
+      - demo_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U stockflow -d stockflow"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    # the demo must never take memory away from the real system
+    mem_limit: 384m
+
+  demo-api:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      demo-postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg://stockflow:${DEMO_POSTGRES_PASSWORD}@demo-postgres:5432/stockflow
+      # another secret: a demo token never works on the real system
+      SECRET_KEY: ${DEMO_SECRET_KEY:?write DEMO_SECRET_KEY in the .env file}
+      ACCESS_TOKEN_EXPIRE_MINUTES: 240
+      CORS_ORIGINS: https://${DEMO_DOMAIN:?write DEMO_DOMAIN in the .env file}
+      MAX_STORES: 1
+      ENABLE_DOCS: "false"
+      DEMO_MODE: "true"
+    command: ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips '*'"]
+    volumes:
+      - demo_uploads:/app/uploads
+    networks:
+      - default
+      # the network of the real system, so its Caddy can reach "demo-api"
+      - main
+    mem_limit: 512m
+
+networks:
+  main:
+    external: true
+    name: ${MAIN_NETWORK:-stockflow-api_default}
+
+volumes:
+  demo_postgres_data:
+  demo_uploads:

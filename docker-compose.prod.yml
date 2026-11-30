@@ -42,6 +42,9 @@ services:
       - api
     environment:
       DOMAIN: ${DOMAIN}
+      # the public demo (docker-compose.demo.yml). Never empty: Caddy rejects the whole
+      # configuration when this name is empty. "demo.localhost" means "no demo here".
+      DEMO_DOMAIN: ${DEMO_DOMAIN:-demo.localhost}
     ports:
       - "${HTTP_PORT:-80}:80"
       - "${HTTPS_PORT:-443}:443"

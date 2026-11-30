@@ -1,6 +1,9 @@
 # DOMAIN comes from the .env file of the server (e.g. app.mystore.com.br).
 # With a real domain Caddy asks for the HTTPS certificate by itself and renews it.
-{$DOMAIN:localhost} {
+#
+# The site and the way /api is forwarded are the same for the real system and for the public
+# demo, so they live in one snippet. Only the API that /api points to changes.
+(site) {
 	encode zstd gzip
 
 	# the API answers under /api; the prefix is removed before it reaches the API
@@ -8,7 +11,7 @@
 		request_body {
 			max_size 10MB
 		}
-		reverse_proxy api:8000
+		reverse_proxy {args[0]}
 	}
 
 	# everything else is the site; unknown paths open index.html (the React router decides)
@@ -28,4 +31,17 @@
 		Referrer-Policy strict-origin-when-cross-origin
 		-Server
 	}
+}
+
+# the real system
+{$DOMAIN:localhost} {
+	import site api:8000
+}
+
+# the public demo (docker-compose.demo.yml). Without DEMO_DOMAIN in the .env this block only
+# answers on demo.localhost, which nobody reaches: nothing changes for the real system.
+{$DEMO_DOMAIN:demo.localhost} {
+	# the demo must not show up in Google
+	header X-Robots-Tag "noindex, nofollow"
+	import site demo-api:8000
 }
