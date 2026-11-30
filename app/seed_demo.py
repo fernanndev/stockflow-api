@@ -12,13 +12,17 @@ import json
 import os
 import random
 import secrets
+import shutil
 import urllib.error
 import urllib.request
+import uuid
 from datetime import date, timedelta
+from pathlib import Path
 
 from sqlalchemy import text
 
 from app.core.config import settings
+from app.core.storage import UPLOAD_DIR
 from app.create_user import create_user
 from app.database.session import SessionLocal
 
@@ -26,6 +30,29 @@ API_URL = os.environ.get("SEED_API_URL", "http://127.0.0.1:8000")
 
 # the same data every night, so the demo looks the same to everyone
 rng = random.Random(2026)
+
+# flat drawings made by deploy/make_demo_images.py. Visitors cannot upload photos in the demo
+# (see app/core/demo.py), so the products already come with these illustrations: the screens
+# show a picture, like a real store with photos
+IMAGES = Path(__file__).resolve().parent / "demo_images"
+PHOTOS = {
+    "Camiseta Dry Fit": "camiseta.png",
+    "Legging Cintura Alta": "legging.png",
+    "Whey Protein 900g": "whey.png",
+    "Creatina 300g": "creatina.png",
+    "Pasta de Amendoim 500g": "amendoim.png",
+    "Tênis Running": "tenis.png",
+    "Garrafa Térmica 1L": "garrafa.png",
+    "Boné Sport": "bone.png",
+}
+
+
+def copy_image(file_name: str) -> str:
+    """Puts a drawing in the uploads folder with its own name, like an upload would."""
+    stored = f"{uuid.uuid4().hex}.png"
+    shutil.copyfile(IMAGES / file_name, UPLOAD_DIR / stored)
+
+    return stored
 
 
 class Api:
@@ -104,6 +131,7 @@ def main() -> None:
     # lines the fake sales can pick from: {product_id, variation_id, label, price, stock}
     catalog: list[dict] = []
     product_ids: list[int] = []
+    product_names: dict[int, str] = {}
 
     def product(name, cat, price, cost, minimum=2, card=None, description=None, stock=0, expires=None):
         body = {
@@ -122,6 +150,7 @@ def main() -> None:
 
         created = api.call("POST", "/products/", body)
         product_ids.append(created["id"])
+        product_names[created["id"]] = name
 
         return created
 
@@ -326,6 +355,19 @@ def main() -> None:
                 text("UPDATE products SET created_at = now() - make_interval(days => :age) WHERE id = :id"),
                 {"id": product_id, "age": age},
             )
+
+        # the illustrations and the store logo (files copied, columns filled directly)
+        for product_id, name in product_names.items():
+            if name in PHOTOS:
+                db.execute(
+                    text("UPDATE products SET image_path = :path WHERE id = :id"),
+                    {"id": product_id, "path": copy_image(PHOTOS[name])},
+                )
+
+        db.execute(
+            text("UPDATE stores SET logo_path = :path WHERE name = 'Loja Demo'"),
+            {"path": copy_image("logo.png")},
+        )
 
         db.commit()
 
