@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from "react"
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom"
 import { useAuth } from "../context/AuthContext"
 import { useStore } from "../context/storeContext"
+import { useDemo } from "../hooks/useDemo"
 import { BrandLogo } from "./BrandLogo"
+import { DemoBanner } from "./DemoBanner"
 import { Icon, type IconName } from "./Icon"
 import { NewStoreModal } from "./NewStoreModal"
 import { StoreBrand } from "./StoreBrand"
@@ -281,6 +283,7 @@ export function Layout() {
     const { store } = useStore()
     const { pathname } = useLocation()
     const [moreOpen, setMoreOpen] = useState(false)
+    const demo = useDemo()
 
     // the new sale screen has its own bottom bar ("Ver venda")
     const showBottomBar = pathname !== "/sales/new"
@@ -299,6 +302,7 @@ export function Layout() {
 
     return (
         <div className="min-h-screen bg-app">
+            {demo && <DemoBanner />}
             <nav className="sticky top-0 z-30 border-b border-slate-200 bg-surface/90 backdrop-blur supports-[backdrop-filter]:bg-surface/75">
                 <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-2.5 sm:px-8 sm:py-3">
                     <div className="flex min-w-0 items-center gap-6">
@@ -323,14 +327,16 @@ export function Layout() {
                         <Link to="/sales/new" className="btn btn-primary btn-sm">
                             + Nova venda
                         </Link>
-                        <Link
-                            to="/change-password"
-                            aria-label="Alterar minha senha"
-                            title="Alterar minha senha"
-                            className="btn btn-ghost btn-sm px-2 text-slate-500"
-                        >
-                            <Icon name="key" className="h-4 w-4" />
-                        </Link>
+                        {!demo && (
+                            <Link
+                                to="/change-password"
+                                aria-label="Alterar minha senha"
+                                title="Alterar minha senha"
+                                className="btn btn-ghost btn-sm px-2 text-slate-500"
+                            >
+                                <Icon name="key" className="h-4 w-4" />
+                            </Link>
+                        )}
                         <button
                             onClick={logout}
                             className="btn btn-ghost btn-sm text-slate-500 hover:text-red-600"
@@ -413,7 +419,7 @@ export function Layout() {
                         </p>
 
                         <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 sm:gap-3">
-                            {MORE_LINKS.map((link) => (
+                            {MORE_LINKS.filter((link) => !(demo && link.to === "/change-password")).map((link) => (
                                 <NavLink
                                     key={link.to}
                                     to={link.to}
