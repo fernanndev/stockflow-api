@@ -9,6 +9,7 @@ import { Link, useNavigate } from "react-router-dom"
 import { countCombinations, generateGroups, type GenerationGroups } from "../api/variations"
 import { getVariationTypes } from "../api/variationTypes"
 import { getImageUrl } from "../utils/image"
+import { useDemo } from "../hooks/useDemo"
 import { automaticCardPrice, CARD_SURCHARGE_PERCENT } from "../utils/cardPrice"
 import { describeGroups, hasNoVariations, totalStock } from "../utils/variations"
 import { barcodeErrorMessage, ignoreEnter } from "../utils/barcode"
@@ -98,6 +99,8 @@ export function ProductFormModal({
 
     const [imageFile, setImageFile] = useState<File | null>(null)
     const [removeImage, setRemoveImage] = useState(false)
+    // in the public demo photos are not saved (the products already come with drawings)
+    const demo = useDemo()
 
     // the card price starts automatic (cash + surcharge, live while typing); typing in the field
     // turns it into a value of its own, and "Voltar ao automático" undoes that
@@ -240,7 +243,9 @@ export function ProductFormModal({
         let message = product ? "Produto atualizado." : "Produto criado."
 
         try {
-            if (imageFile) {
+            if (demo) {
+                // nothing to send: the demo server would refuse it
+            } else if (imageFile) {
                 await uploadProductImage(saved.id, imageFile)
             } else if (removeImage && product?.image_url) {
                 await deleteProductImage(saved.id)
@@ -532,6 +537,12 @@ export function ProductFormModal({
                             {removeImage && (
                                 <p className="text-xs text-slate-500">
                                     A foto será removida ao salvar.
+                                </p>
+                            )}
+                            {demo && (imageFile || removeImage) && (
+                                <p className="max-w-xs text-xs text-amber-800">
+                                    Na demonstração a foto não fica salva. No sistema de verdade
+                                    ela é guardada no produto.
                                 </p>
                             )}
                         </div>
