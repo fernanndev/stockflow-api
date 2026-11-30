@@ -16,6 +16,7 @@ import { CustomerPicker } from "../components/CustomerPicker"
 
 import type { Packaging, PaymentMethod, Product, Customer, VariationType } from "../types"
 
+import { cardUnitPrice } from "../utils/cardPrice"
 import { formatCurrency, normalizeText } from "../utils/format"
 import { PAYMENT_METHOD_OPTIONS } from "../utils/sales"
 
@@ -142,6 +143,29 @@ export function NewSalePage() {
     )
     const paidCents = payments.reduce((sum, line) => sum + toCents(toNumber(line.amount)), 0)
     const remainingCents = totalCents - paidCents
+
+    // What the customer pays on the card machine. The sale itself is saved with the cash price
+    // (what the store wants to receive), so the result and the profit stay right.
+    const cardTotalCents = items.reduce(
+        (sum, line) =>
+            line.isGift
+                ? sum
+                : sum +
+                  toCents(cardUnitPrice(line.product, toNumber(line.unitPrice))) *
+                      toQuantity(line.quantity),
+        0,
+    )
+
+    // a card payment line is part of the cash total: the machine charges the same part of the card total
+    function machineCents(amountCents: number): number {
+        if (totalCents <= 0) return 0
+
+        return Math.round((amountCents * cardTotalCents) / totalCents)
+    }
+
+    const machineTotalCents = payments
+        .filter((line) => line.method === "credit_card")
+        .reduce((sum, line) => sum + machineCents(toCents(toNumber(line.amount))), 0)
 
     const costKnown = items.every((line) => line.product.cost_price !== null)
     const itemsCostCents = items.reduce(
@@ -838,6 +862,18 @@ export function NewSalePage() {
                                                 >
                                                     ×
                                                 </button>
+                                                {line.method === "credit_card" && toNumber(line.amount) > 0 && (
+                                                    <p className="col-span-3 rounded-lg border border-brand-100 bg-brand-50 px-3 py-2 text-sm text-slate-800">
+                                                        Passe{" "}
+                                                        <strong className="tabular-nums">
+                                                            {formatCurrency(
+                                                                machineCents(toCents(toNumber(line.amount))) / 100,
+                                                            )}
+                                                        </strong>{" "}
+                                                        na maquininha. A loja registra{" "}
+                                                        {formatCurrency(toNumber(line.amount))}.
+                                                    </p>
+                                                )}
                                             </li>
                                         ))}
                                     </ul>
@@ -874,6 +910,14 @@ export function NewSalePage() {
                                         {formatCurrency(totalCents / 100)}
                                     </dd>
                                 </div>
+                                {machineTotalCents > 0 && (
+                                    <div className="flex items-baseline justify-between rounded-md bg-brand-50 px-2 py-1.5">
+                                        <dt className="font-medium text-brand-800">Cobrar no cartão</dt>
+                                        <dd className="text-lg font-semibold tabular-nums text-brand-800">
+                                            {formatCurrency(machineTotalCents / 100)}
+                                        </dd>
+                                    </div>
+                                )}
                                 <div className="flex justify-between">
                                     <dt className="text-slate-500">Pago</dt>
                                     <dd className="font-medium tabular-nums text-slate-900">

@@ -6,6 +6,7 @@ export interface ProductCreateInput{
     description?: string | null
     price: number
     cost_price?: number | null
+    card_price?: number | null
     stock_quantity: number
     minimum_stock: number
     size?: string | null
@@ -19,6 +20,8 @@ export interface ProductUpdateInput {
     description?: string | null
     price: number
     cost_price?: number | null
+    // always sent on update: null puts the product back to the automatic card price
+    card_price?: number | null
     minimum_stock: number
     size?: string | null
     category_id: number

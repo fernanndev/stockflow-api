@@ -88,6 +88,8 @@ export interface Product {
     description: string | null
     price: number
     cost_price: number | null
+    // empty = automatic (cash price + the card surcharge); filled = edited by hand
+    card_price: number | null
     unit_profit: number | null
     stock_quantity: number
     minimum_stock: number

@@ -2,6 +2,7 @@ import { Link } from "react-router-dom"
 
 import type { Product } from "../types"
 import { daysSince, formatDate, formatDateTime, formatDaysAgo } from "../utils/date"
+import { cardPriceOf, isManualCardPrice } from "../utils/cardPrice"
 import { formatCurrency } from "../utils/format"
 import { getImageUrl } from "../utils/image"
 
@@ -56,7 +57,13 @@ export function ProductSummaryModal({
             )}
 
             <dl className="mt-4 grid grid-cols-2 gap-4 border-t border-slate-100 pt-4">
-                <Field label="Preço">{formatCurrency(product.price)}</Field>
+                <Field label="Preço à vista">{formatCurrency(product.price)}</Field>
+                <Field label="Preço no cartão">
+                    {formatCurrency(cardPriceOf(product))}
+                    {!isManualCardPrice(product) && (
+                        <span className="text-slate-400"> · automático</span>
+                    )}
+                </Field>
                 <Field label="Custo">
                     {product.cost_price !== null ? formatCurrency(product.cost_price) : "—"}
                 </Field>

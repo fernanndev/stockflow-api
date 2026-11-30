@@ -9,6 +9,7 @@ import { Link, useNavigate } from "react-router-dom"
 import { countCombinations, generateGroups, type GenerationGroups } from "../api/variations"
 import { getVariationTypes } from "../api/variationTypes"
 import { getImageUrl } from "../utils/image"
+import { automaticCardPrice, CARD_SURCHARGE_PERCENT } from "../utils/cardPrice"
 import { describeGroups, hasNoVariations, totalStock } from "../utils/variations"
 import { barcodeErrorMessage, ignoreEnter } from "../utils/barcode"
 import type { Category, Product, VariationType } from "../types"
@@ -98,6 +99,11 @@ export function ProductFormModal({
     const [imageFile, setImageFile] = useState<File | null>(null)
     const [removeImage, setRemoveImage] = useState(false)
 
+    // the card price starts automatic (cash + surcharge, live while typing); typing in the field
+    // turns it into a value of its own, and "Voltar ao automático" undoes that
+    const [cardManual, setCardManual] = useState(false)
+    const [cardPrice, setCardPrice] = useState("")
+
     const previewUrl = useMemo(
         () => (imageFile ? URL.createObjectURL(imageFile): null),
         [imageFile],
@@ -120,8 +126,18 @@ export function ProductFormModal({
             setRemoveImage(false)
             setVariationSelection(null)
             setShowGenerator(false)
+            setCardManual(product?.card_price != null)
+            setCardPrice(product?.card_price != null ? String(product.card_price) : "")
         }
     }, [open, product, defaultCategoryId])
+
+    const autoCard = automaticCardPrice(Number(form.price))
+    const cardShown = cardManual ? cardPrice : autoCard > 0 ? String(autoCard) : ""
+    const cardBelowCash =
+        cardManual && cardPrice !== "" && Number(cardPrice) < Number(form.price)
+    // what goes to the API: nothing when it is the automatic value, so it keeps following the price
+    const cardToSave =
+        cardManual && cardPrice !== "" && Number(cardPrice) !== autoCard ? Number(cardPrice) : null
 
     const hasDraft = variationSelection !== null && variationSelection.length > 0
     const draftCount = hasDraft ? countCombinations(variationSelection) : 0
@@ -168,6 +184,12 @@ export function ProductFormModal({
         if (saving) return
 
         setError(null)
+
+        if (cardBelowCash) {
+            setError("O preço no cartão não pode ser menor que o preço à vista.")
+            return
+        }
+
         setSaving(true)
 
         let saved: Product
@@ -179,6 +201,7 @@ export function ProductFormModal({
                     description: form.description || null,
                     price: Number(form.price),
                     cost_price: Number(form.cost_price),
+                    card_price: cardToSave,
                     minimum_stock: Number(form.minimum_stock),
                     size: form.size || null,
                     category_id: form.category_id,
@@ -193,6 +216,7 @@ export function ProductFormModal({
                     description: form.description || null,
                     price: Number(form.price),
                     cost_price: Number(form.cost_price),
+                    card_price: cardToSave,
                     // with variations the stock is launched in each one afterwards
                     stock_quantity: hasDraft ? 0 : Number(form.stock_quantity),
                     minimum_stock: Number(form.minimum_stock),
@@ -297,7 +321,7 @@ export function ProductFormModal({
                 </div>
 
                 <div>
-                    <label className={labelClass}>Preço</label>
+                    <label className={labelClass}>Preço à vista</label>
                     <input 
                         type="number"
                         step="0.01"
@@ -321,6 +345,50 @@ export function ProductFormModal({
                         required
                         className={inputClass}
                     />
+                </div>
+
+                <div className="sm:col-span-2">
+                    <label className={labelClass}>Preço no cartão</label>
+                    <input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        placeholder="0"
+                        value={cardShown}
+                        onChange={(e) => {
+                            setCardManual(true)
+                            setCardPrice(e.target.value)
+                        }}
+                        // emptying the field goes back to the automatic value
+                        onBlur={() => {
+                            if (cardManual && cardPrice === "") setCardManual(false)
+                        }}
+                        className={inputClass}
+                    />
+                    {cardBelowCash ? (
+                        <p className="mt-1 text-xs text-red-600">
+                            O preço no cartão não pode ser menor que o à vista.
+                        </p>
+                    ) : cardManual ? (
+                        <p className="mt-1 text-xs text-slate-500">
+                            Valor editado por você.{" "}
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setCardManual(false)
+                                    setCardPrice("")
+                                }}
+                                className="font-medium text-brand-700 hover:text-brand-800"
+                            >
+                                Voltar ao automático{autoCard > 0 ? ` (R$ ${autoCard})` : ""}
+                            </button>
+                        </p>
+                    ) : (
+                        <p className="mt-1 text-xs text-slate-500">
+                            Calculado sozinho: à vista + {CARD_SURCHARGE_PERCENT}%, arredondado.
+                            Se precisar, é só editar.
+                        </p>
+                    )}
                 </div>
 
                 <div className="rounded-xl border border-slate-200 p-3 sm:col-span-2">

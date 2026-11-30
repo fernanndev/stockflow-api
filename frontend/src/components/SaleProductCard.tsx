@@ -1,4 +1,5 @@
 import type { Product } from "../types";
+import { cardPriceOf } from "../utils/cardPrice";
 import { formatCurrency } from "../utils/format";
 import { getImageUrl } from "../utils/image";
 import { hasTypedVariations } from "../utils/variations";
@@ -82,6 +83,9 @@ export function SaleProductCard ({ product, inSale, onAdd, onPick }: SaleProduct
                 </h3>
                 <p className="mt-1 text-base font-semibold tabular-nums text-slate-900">
                     {formatCurrency(product.price)}
+                </p>
+                <p className="text-xs tabular-nums text-slate-500">
+                    cartão {formatCurrency(cardPriceOf(product))}
                 </p>
 
                 <div className="mt-auto pt-3">

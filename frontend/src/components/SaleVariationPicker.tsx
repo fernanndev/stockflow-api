@@ -2,6 +2,7 @@ import { useState } from "react"
 
 import type { Product, Variation, VariationType } from "../types"
 
+import { cardPriceOf } from "../utils/cardPrice"
 import { formatCurrency } from "../utils/format"
 import {
     DEFAULT_VARIATION_NAME,
@@ -88,7 +89,9 @@ export function SaleVariationPicker({
 
     return (
         <Modal open title={product.name} onClose={onClose} widthClass="max-w-md">
-            <p className="-mt-2 mb-4 text-sm text-slate-500">{formatCurrency(product.price)}</p>
+            <p className="-mt-2 mb-4 text-sm text-slate-500">
+                {formatCurrency(product.price)} · cartão {formatCurrency(cardPriceOf(product))}
+            </p>
 
             <div className="space-y-5">
                 {used.map((type, index) => (

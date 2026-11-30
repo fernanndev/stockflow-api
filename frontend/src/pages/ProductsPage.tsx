@@ -29,6 +29,7 @@ import {
     formatDateTime,
     formatDaysAgo,
 } from "../utils/date"
+import { cardPriceOf } from "../utils/cardPrice"
 import { formatCurrency, normalizeText } from "../utils/format"
 import { getImageUrl } from "../utils/image" 
 import { isStalled } from "../utils/products"
@@ -316,6 +317,9 @@ export function ProductsPage() {
                                         </td>
                                         <td className="px-3 py-3 text-right text-slate-900">
                                             {formatCurrency(product.price)}
+                                            <span className="block text-xs text-slate-500">
+                                                cartão {formatCurrency(cardPriceOf(product))}
+                                            </span>
                                         </td>
                                         <td className="px-3 py-3 text-right">
                                             <ProfitValue
@@ -427,6 +431,9 @@ export function ProductsPage() {
                                     <div className="text-right">
                                         <p className="whitespace-nowrap font-semibold tabular-nums text-slate-900">
                                             {formatCurrency(product.price)}
+                                        </p>
+                                        <p className="whitespace-nowrap text-xs tabular-nums text-slate-500">
+                                            cartão {formatCurrency(cardPriceOf(product))}
                                         </p>
                                     </div>
                                 </div>
