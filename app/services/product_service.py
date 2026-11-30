@@ -26,7 +26,13 @@ class ProductService:
         self.category_repository = CategoryRepository(db, store_id)
         self.variation_service = VariationService(db, store_id)
 
+    @staticmethod
+    def _check_card_price(price: float, card_price: float | None) -> None:
+        if card_price is not None and card_price < price:
+            raise ValueError("The card price cannot be lower than the cash price.")
+
     def create(self, data: ProductCreate) -> Product:
+        self._check_card_price(data.price, data.card_price)
         category = self.category_repository.get_by_id(data.category_id)
 
         if not category:
@@ -39,6 +45,7 @@ class ProductService:
             minimum_stock=data.minimum_stock,
             size=data.size,
             cost_price=data.cost_price,
+            card_price=data.card_price,
             category_id=data.category_id,
             store_id=self.store_id,
         )
@@ -61,6 +68,7 @@ class ProductService:
         return self.repository.list_all()
 
     def update(self, product_id: int, data: ProductUpdate) -> Product:
+        self._check_card_price(data.price, data.card_price)
         product = self.repository.get_by_id(product_id)
 
         if not product:
@@ -83,6 +91,7 @@ class ProductService:
         product.description = data.description
         product.price = data.price
         product.cost_price = data.cost_price
+        product.card_price = data.card_price
         product.minimum_stock = data.minimum_stock
         product.size = data.size
         product.category_id = data.category_id

@@ -9,6 +9,7 @@ class ProductCreate(BaseModel):
     description: str | None = None
     price: float
     cost_price: float = Field(ge=0)
+    card_price: float | None = Field(default=None, ge=0)
     stock_quantity: int = 0
     minimum_stock: int = 0
     size: str | None = None
@@ -23,6 +24,7 @@ class ProductResponse(BaseModel):
     description: str | None
     price: float
     cost_price: float | None = None
+    card_price: float | None = None
     unit_profit: float | None = None
     stock_quantity: int
     minimum_stock: int
@@ -41,6 +43,7 @@ class ProductUpdate(BaseModel):
     description: str | None = None
     price: float
     cost_price: float = Field(ge=0)
+    card_price: float | None = Field(default=None, ge=0)
     minimum_stock: int = 0
     size: str | None
     category_id: int

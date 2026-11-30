@@ -15,6 +15,7 @@ class Product(BaseModel):
     minimum_stock: Mapped[int] = mapped_column(default=0)
     size: Mapped[str | None] = mapped_column(String(50))
     cost_price: Mapped[float | None] = mapped_column(Numeric(10, 2))
+    card_price: Mapped[float | None] = mapped_column(Numeric(10, 2))
 
     image_path: Mapped[str | None] = mapped_column(String(255))
 
