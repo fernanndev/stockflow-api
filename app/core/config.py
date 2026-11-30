@@ -18,4 +18,9 @@ class Settings(BaseSettings):
     # the interactive API docs (/docs) are turned off in production
     enable_docs: bool = True
 
+    # the public demonstration: anyone enters without a password, some actions are blocked
+    # and the server wipes the data every night. Never on in a real installation.
+    demo_mode: bool = False
+    demo_email: str = "demo@meustockflow.com.br"
+
 settings = Settings()

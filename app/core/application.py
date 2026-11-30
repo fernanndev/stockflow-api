@@ -4,10 +4,12 @@ from fastapi.staticfiles import StaticFiles
 
 from app.core.storage import UPLOAD_DIR
 from app.core.config import settings
+from app.core.demo import add_demo_guard
 
 from app.api.routers.health import router as health_router
 
 from app.routes.auth import router as auth_router
+from app.routes.demo import router as demo_router
 from app.routes.users import router as users_router
 from app.routes.category import router as category_router
 from app.routes.product import router as product_router
@@ -33,6 +35,10 @@ def create_app() -> FastAPI:
         openapi_url="/openapi.json" if settings.enable_docs else None,
     )
 
+    # added before CORS on purpose: the CORS layer must wrap it, or a blocked request would
+    # reach the browser without CORS headers and look like a network error
+    add_demo_guard(app)
+
     app.add_middleware(
         CORSMiddleware,
         allow_origins=[
@@ -49,6 +55,7 @@ def create_app() -> FastAPI:
 
     app.include_router(health_router)
     app.include_router(auth_router)
+    app.include_router(demo_router)
     app.include_router(users_router)
     app.include_router(category_router)
     app.include_router(product_router)
