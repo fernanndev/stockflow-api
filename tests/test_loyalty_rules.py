@@ -36,7 +36,7 @@ def test_the_rules_are_not_in_the_public_store(client, auth_headers):
 def test_invalid_rules_are_rejected(client, auth_headers):
     bad_rules = [
         {**RULES, "threshold": 0},
-        {**RULES, "percent": 0},
+        {**RULES, "percent": -1},
         {**RULES, "percent": 101},
         {**RULES, "mode": "points"},
         {**RULES, "mode": "purchases", "threshold": 2.5},  # purchases must be whole
@@ -46,6 +46,16 @@ def test_invalid_rules_are_rejected(client, auth_headers):
         response = client.put("/store/loyalty", json=bad, headers=auth_headers)
 
         assert response.status_code == 422, bad
+
+
+def test_the_suggested_percent_can_be_zero(client, auth_headers):
+    # 0 = the seller is told the goal was reached, but no value is suggested
+    response = client.put(
+        "/store/loyalty", json={**RULES, "percent": 0}, headers=auth_headers
+    )
+
+    assert response.status_code == 200
+    assert response.json()["percent"] == 0
 
 
 def test_each_store_has_its_own_rules(client, auth_headers):

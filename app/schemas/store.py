@@ -43,7 +43,8 @@ class LoyaltyRules(BaseModel):
     enabled: bool
     mode: LoyaltyMode
     threshold: float = Field(gt=0, le=99_999_999)
-    percent: float = Field(gt=0, le=100)
+    # only a suggestion for the seller; 0 means "do not suggest any value"
+    percent: float = Field(ge=0, le=100)
 
     @model_validator(mode="after")
     def purchases_must_be_a_whole_number(self):
