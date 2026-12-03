@@ -6,7 +6,7 @@ from app.core.config import settings
 from app.core.storage import delete_image, save_image
 from app.models.store import Store
 from app.repositories.store import StoreRepository
-from app.schemas.store import StoreCreate, StoreUpdate
+from app.schemas.store import StoreCreate, StoreUpdate, LoyaltyRules
 
 
 class StoreService:
@@ -72,3 +72,21 @@ class StoreService:
         delete_image(old_filename)
 
         return updated
+
+    def loyalty_rules(self, store: Store) -> dict:
+        return {
+            "enabled": store.loyalty_enabled,
+            "mode": store.loyalty_mode,
+            "threshold": store.loyalty_threshold,
+            "percent": store.loyalty_percent,
+        }
+
+    def update_loyalty_rules(self, store: Store, data: LoyaltyRules) -> dict:
+        store.loyalty_enabled = data.enabled
+        store.loyalty_mode = data.mode
+        store.loyalty_threshold = data.threshold
+        store.loyalty_percent = data.percent
+
+        self.repository.update(store)
+
+        return self.loyalty_rules(store)

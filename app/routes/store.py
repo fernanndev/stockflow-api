@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from app.auth.store import get_current_store
 from app.database.dependencies import get_db
 from app.models.store import Store
-from app.schemas.store import StoreResponse, StoreUpdate
+from app.schemas.store import StoreResponse, StoreUpdate, LoyaltyRules
 from app.services.store_service import StoreService
 
 # "the store": the one the user is working in (see get_current_store)
@@ -57,3 +57,20 @@ def delete_logo(
     db: Session = Depends(get_db),
 ):
     return StoreService(db).remove_logo(store)
+
+
+@router.get("/loyalty", response_model=LoyaltyRules)
+def get_loyalty_rules(
+    store: Store = Depends(get_current_store),
+    db: Session = Depends(get_db),
+):
+    return StoreService(db).loyalty_rules(store)
+
+
+@router.put("/loyalty", response_model=LoyaltyRules)
+def update_loyalty_rules(
+    data: LoyaltyRules,
+    store: Store = Depends(get_current_store),
+    db: Session = Depends(get_db),
+):
+    return StoreService(db).update_loyalty_rules(store, data)
