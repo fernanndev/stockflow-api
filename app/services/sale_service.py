@@ -1,5 +1,5 @@
 from datetime import date, datetime, timezone
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from sqlalchemy.orm import Session
 
@@ -159,6 +159,13 @@ class SaleService:
             data.customer_id, data.customer_name, data.customer_phone
         )
 
+        if data.use_loyalty:
+            if customer is None or customer.id is None:
+                raise ValueError("Inform a customer who reached the loyalty goal.")
+
+            # checked before this sale exists, so it does not count toward its own benefit
+            CustomerService(self.db, self.store_id).use_loyalty(customer)
+
         sale = self.repository.create(
             Sale(customer=customer, status=SaleStatus.COMPLETED, store_id=self.store_id)
         )
@@ -169,9 +176,27 @@ class SaleService:
         for packaging in data.packagings:
             self._add_packaging(sale, packaging)
 
+        self._add_discount(sale, data)
         self._add_payments(sale, data)
 
         return sale
+
+    def _add_discount(self, sale: Sale, data: SaleCreate) -> None:
+        subtotal = sale.subtotal
+
+        if data.discount_percent is not None:
+            discount = (subtotal * Decimal(str(data.discount_percent)) / 100).quantize(
+                CENT, rounding=ROUND_HALF_UP
+            )
+        elif data.discount_amount is not None:
+            discount = money(data.discount_amount)
+        else:
+            discount = Decimal(0)
+
+        if discount > subtotal:
+            raise ValueError("The discount is higher than the sale total.")
+
+        sale.discount = discount
 
     def _add_item(self, sale: Sale, item: SaleItemCreate) -> None:
         product = self.product_repository.get_by_id(item.product_id)

@@ -47,13 +47,21 @@ class Sale(BaseModel):
         back_populates="sale"
     )
 
+    # R$ taken off the whole sale (a loyalty benefit, a first purchase, a deal with the customer)
+    discount: Mapped[float] = mapped_column(Numeric(10, 2), default=0, server_default="0")
+
     @property
-    def total(self) -> Decimal:
+    def subtotal(self) -> Decimal:
         # gifts are listed on the sale but never charged
         return sum(
             (item.unit_price * item.quantity for item in self.items if not item.is_gift),
             Decimal(0),
         )
+
+    @property
+    def total(self) -> Decimal:
+        # what the customer owes: the items minus the discount (None until the first flush)
+        return self.subtotal - (self.discount or Decimal(0))
 
     @property
     def paid_amount(self) -> Decimal:

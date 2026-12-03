@@ -430,6 +430,21 @@ function ResultBody({ result, periodText }: { result: ResultReport; periodText: 
                             {formatCurrency(result.gifts_cost)}) já está descontado no lucro.
                         </p>
                     </div>
+
+                    {result.discounts_given > 0 && (
+                        <div className="card p-4 sm:p-5">
+                            <span className="badge bg-emerald-50 text-emerald-700 ring-1 ring-emerald-600/15">
+                                Descontos dados
+                            </span>
+                            <p className="mt-2 text-2xl font-semibold tracking-tight tabular-nums text-slate-900">
+                                {formatCurrency(result.discounts_given)}
+                            </p>
+                            <p className="mt-1 text-xs text-slate-500">
+                                É o quanto as vendas deste período custaram em descontos. Esse
+                                valor já está fora do faturamento e do lucro.
+                            </p>
+                        </div>
+                    )}
                 </div>
             </div>
         </div>

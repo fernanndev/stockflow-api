@@ -186,6 +186,9 @@ export interface Sale {
     items: SaleItem[]
     packagings: SalePackaging[]
     payments: SalePayment[]
+    // the items before the discount; total = subtotal - discount
+    subtotal: number
+    discount: number
     total: number
     paid_amount: number
     balance: number
@@ -244,6 +247,8 @@ export interface ResultReport {
     losses_cost: number
     profit: number
     gifts_forgone_revenue: number
+    // already out of the revenue: shown apart, for information
+    discounts_given: number
     items_without_cost: number
 }
 

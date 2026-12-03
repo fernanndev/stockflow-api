@@ -40,6 +40,11 @@ export interface SaleCreateInput {
     }[]
     packagings: { packaging_id: number; quantity: number }[]
     payments: SalePaymentInput[]
+    // a discount on the whole sale: in % of the items or in R$ (only one of them)
+    discount_percent?: number
+    discount_amount?: number
+    // the discount is the customer's loyalty benefit: the loyalty count starts again
+    use_loyalty?: boolean
 }
 
 export async function createSale(data: SaleCreateInput): Promise<Sale> {

@@ -92,6 +92,12 @@ export function NewSalePage() {
     const [customer, setCustomer] = useState<Customer | null>(null)
     const [showCustomerForm, setShowCustomerForm] = useState(false)
 
+    // a discount on the whole sale (loyalty benefit, first purchase, a deal with the customer)
+    const [discountMode, setDiscountMode] = useState<"percent" | "amount">("percent")
+    const [discountText, setDiscountText] = useState("")
+    // the discount is the customer's loyalty benefit: finishing the sale uses it up
+    const [usingLoyalty, setUsingLoyalty] = useState(false)
+
     const [error, setError] = useState<string | null>(null)
     const [saving, setSaving] = useState(false)
     const [panelOpen, setPanelOpen] = useState(false)
@@ -136,17 +142,28 @@ export function NewSalePage() {
     }, [])
 
     // ---- totals (calculated on every render, no extra state) ----
-    const totalCents = items.reduce(
+    const subtotalCents = items.reduce(
         (sum, line) =>
             line.isGift ? sum : sum + toCents(toNumber(line.unitPrice)) * toQuantity(line.quantity),
         0,
     )
+
+    // the discount, in cents: integer math, half a cent goes up (same rule as the server)
+    const discountValue = Math.max(toNumber(discountText), 0)
+    const rawDiscountCents =
+        discountMode === "percent"
+            ? Math.floor((subtotalCents * Math.round(discountValue * 100) + 5000) / 10000)
+            : toCents(discountValue)
+    const discountInvalid =
+        discountMode === "percent" ? discountValue > 100 : rawDiscountCents > subtotalCents
+    const discountCents = discountInvalid ? 0 : rawDiscountCents
+    const totalCents = subtotalCents - discountCents
     const paidCents = payments.reduce((sum, line) => sum + toCents(toNumber(line.amount)), 0)
     const remainingCents = totalCents - paidCents
 
     // What the customer pays on the card machine. The sale itself is saved with the cash price
     // (what the store wants to receive), so the result and the profit stay right.
-    const cardTotalCents = items.reduce(
+    const cardSubtotalCents = items.reduce(
         (sum, line) =>
             line.isGift
                 ? sum
@@ -155,6 +172,15 @@ export function NewSalePage() {
                       toQuantity(line.quantity),
         0,
     )
+
+    // with a discount the card total follows it, in whole reais and never below the cash total
+    const cardTotalCents =
+        discountCents > 0 && subtotalCents > 0
+            ? Math.max(
+                  Math.round((cardSubtotalCents * totalCents) / subtotalCents / 100) * 100,
+                  Math.ceil(totalCents / 100) * 100,
+              )
+            : cardSubtotalCents
 
     // a card payment line is part of the cash total: the machine charges the same part of the card total
     function machineCents(amountCents: number): number {
@@ -349,10 +375,33 @@ export function NewSalePage() {
     }
 
     // ---- customer ----
+    function selectCustomer(next: Customer | null) {
+        setCustomer(next)
+        // the benefit belongs to the customer who was chosen
+        setUsingLoyalty(false)
+    }
+
     function handleCustomerSaved(_message: string, created: Customer) {
         setCustomers((current) => [...current, created])
-        setCustomer(created)
+        selectCustomer(created)
         setShowCustomerForm(false)
+    }
+
+    // ---- discount ----
+    const loyaltyOffer = customer?.loyalty?.eligible ? customer.loyalty : null
+
+    function applyLoyaltyBenefit() {
+        if (!loyaltyOffer) return
+
+        setUsingLoyalty(true)
+        setDiscountMode("percent")
+        // only a suggestion: the seller can change it before finishing
+        setDiscountText(loyaltyOffer.percent > 0 ? String(loyaltyOffer.percent) : "")
+    }
+
+    function clearDiscount() {
+        setDiscountText("")
+        setUsingLoyalty(false)
     }
 
     // ---- submit ----
@@ -398,6 +447,15 @@ export function NewSalePage() {
             }
         }
 
+        if (discountInvalid) {
+            setError(
+                discountMode === "percent"
+                    ? "O desconto não pode passar de 100%."
+                    : "O desconto não pode ser maior que o valor da venda.",
+            )
+            return
+        }
+
         if (paidCents > totalCents) {
             setError("O total dos pagamentos passa do valor da venda.")
             return
@@ -429,6 +487,12 @@ export function NewSalePage() {
                 payments: payments
                     .filter((line) => toNumber(line.amount) > 0)
                     .map((line) => ({ amount: toNumber(line.amount), method: line.method })),
+                ...(discountCents > 0
+                    ? discountMode === "percent"
+                        ? { discount_percent: discountValue }
+                        : { discount_amount: discountValue }
+                    : {}),
+                ...(usingLoyalty ? { use_loyalty: true } : {}),
             })
 
             navigate("/sales")
@@ -790,9 +854,108 @@ export function NewSalePage() {
                                 <CustomerPicker
                                     customers={customers}
                                     selected={customer}
-                                    onSelect={setCustomer}
+                                    onSelect={selectCustomer}
                                     onNewCustomer={() => setShowCustomerForm(true)}
                                 />
+                            </section>
+
+                            {/* Discount */}
+                            <section>
+                                <h3 className="mb-2 text-xs font-semibold tracking-wide text-slate-500 uppercase">
+                                    Desconto na venda (opcional)
+                                </h3>
+
+                                {loyaltyOffer && !usingLoyalty && (
+                                    <div className="mb-3 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">
+                                        <p>
+                                            <strong>{customer?.name}</strong> atingiu a meta de
+                                            fidelidade e tem direito a um desconto
+                                            {loyaltyOffer.percent > 0 &&
+                                                ` (sugestão: ${loyaltyOffer.percent}%)`}
+                                            .
+                                        </p>
+                                        <button
+                                            type="button"
+                                            onClick={applyLoyaltyBenefit}
+                                            className="btn btn-secondary btn-sm mt-2"
+                                        >
+                                            Dar o benefício
+                                        </button>
+                                    </div>
+                                )}
+
+                                {usingLoyalty && (
+                                    <p className="mb-3 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900">
+                                        Benefício de fidelidade: ao finalizar, a contagem de{" "}
+                                        {customer?.name} volta a zero. Você pode mudar o valor do
+                                        desconto abaixo.
+                                    </p>
+                                )}
+
+                                <div className="flex items-center gap-2">
+                                    <div
+                                        className="flex shrink-0 overflow-hidden rounded-lg border border-slate-300 text-sm font-medium"
+                                        role="group"
+                                        aria-label="Tipo de desconto"
+                                    >
+                                        {(
+                                            [
+                                                ["percent", "%"],
+                                                ["amount", "R$"],
+                                            ] as const
+                                        ).map(([value, label]) => (
+                                            <button
+                                                key={value}
+                                                type="button"
+                                                aria-pressed={discountMode === value}
+                                                onClick={() => setDiscountMode(value)}
+                                                className={`px-3 py-2 transition ${
+                                                    discountMode === value
+                                                        ? "bg-brand-700 text-white"
+                                                        : "bg-surface text-slate-700 hover:bg-slate-50"
+                                                }`}
+                                            >
+                                                {label}
+                                            </button>
+                                        ))}
+                                    </div>
+                                    <input
+                                        type="number"
+                                        min="0"
+                                        step="0.01"
+                                        inputMode="decimal"
+                                        placeholder={discountMode === "percent" ? "Ex.: 10" : "Ex.: 20,00"}
+                                        value={discountText}
+                                        onChange={(e) => setDiscountText(e.target.value)}
+                                        className={inputClass}
+                                        aria-label="Valor do desconto"
+                                    />
+                                    {discountText !== "" && (
+                                        <button
+                                            type="button"
+                                            onClick={clearDiscount}
+                                            aria-label="Remover desconto"
+                                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-lg text-red-600 transition hover:bg-red-50"
+                                        >
+                                            ×
+                                        </button>
+                                    )}
+                                </div>
+
+                                {discountInvalid ? (
+                                    <p className="mt-1 text-xs text-red-600">
+                                        {discountMode === "percent"
+                                            ? "O desconto não pode passar de 100%."
+                                            : "O desconto não pode ser maior que o valor da venda."}
+                                    </p>
+                                ) : (
+                                    discountCents > 0 && (
+                                        <p className="mt-1 text-xs text-slate-500">
+                                            Desconto de {formatCurrency(discountCents / 100)} sobre{" "}
+                                            {formatCurrency(subtotalCents / 100)}.
+                                        </p>
+                                    )
+                                )}
                             </section>
 
                             {/* Payments */}
@@ -904,6 +1067,22 @@ export function NewSalePage() {
                                         {costKnown ? formatCurrency(profitCents / 100) : "Sem custo"}
                                     </dd>
                                 </div>
+                                {discountCents > 0 && (
+                                    <>
+                                        <div className="flex justify-between border-t border-slate-100 pt-2">
+                                            <dt className="text-slate-500">Subtotal</dt>
+                                            <dd className="tabular-nums text-slate-700">
+                                                {formatCurrency(subtotalCents / 100)}
+                                            </dd>
+                                        </div>
+                                        <div className="flex justify-between">
+                                            <dt className="text-slate-500">Desconto</dt>
+                                            <dd className="font-medium tabular-nums text-emerald-700">
+                                                − {formatCurrency(discountCents / 100)}
+                                            </dd>
+                                        </div>
+                                    </>
+                                )}
                                 <div className="flex items-baseline justify-between border-t border-slate-100 pt-2">
                                     <dt className="font-medium text-slate-700">Total</dt>
                                     <dd className="text-xl font-semibold tabular-nums text-slate-900">

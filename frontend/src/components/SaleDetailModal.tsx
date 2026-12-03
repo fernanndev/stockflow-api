@@ -190,6 +190,16 @@ export function SaleDetailModal({ sale, onClose, onChanged }: SaleDetailModalPro
                     )}
 
                     <dl className="space-y-1 border-t border-slate-100 pt-4">
+                        {sale.discount > 0 && (
+                            <>
+                                <Row label="Subtotal" value={formatCurrency(sale.subtotal)} />
+                                <Row
+                                    label="Desconto"
+                                    value={`− ${formatCurrency(sale.discount)}`}
+                                    className="text-emerald-700"
+                                />
+                            </>
+                        )}
                         <Row label="Total" value={formatCurrency(sale.total)} />
                         <Row label="Pago" value={formatCurrency(sale.paid_amount)} />
                         {hasBalance && (

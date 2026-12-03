@@ -101,5 +101,6 @@ class ReportService:
             "losses_cost": losses_cost,
             "profit": revenue - products_cost - packagings_cost - gifts_cost - losses_cost,
             "gifts_forgone_revenue": cents(gifts_forgone),
+            "discounts_given": cents(sum((sale.discount for sale in sales), ZERO)),
             "items_without_cost": without_cost,
         }

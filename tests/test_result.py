@@ -61,6 +61,7 @@ def test_the_result_adds_the_revenue_and_subtracts_every_cost(client, auth_heade
         "losses_cost": 40.0,
         "profit": 86.0,
         "gifts_forgone_revenue": 100.0,
+        "discounts_given": 0.0,
         "items_without_cost": 0,
     }
 

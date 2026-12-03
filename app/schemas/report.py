@@ -23,5 +23,7 @@ class ResultResponse(BaseModel):
     profit: float
     # list price of the gifts: sohwn apart, not subtracted from the profit
     gifts_forgone_revenue: float
+    # discounts given on sales: already out of the revenue, shown apart for information
+    discounts_given: float
     # items and losses with no cost registered: the real profit is lower than shown
     items_without_cost: int

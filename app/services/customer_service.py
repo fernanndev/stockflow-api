@@ -130,8 +130,14 @@ class CustomerService:
 
     def redeem_loyalty(self, customer_id: int) -> dict:
         """The owner gave the benefit: the count starts again from zero."""
-        customer = self._get(customer_id)
-        sales = self.sale_repository.list_by_customer(customer_id)
+        self.use_loyalty(self._get(customer_id))
+        self.db.commit()
+
+        return self.get(customer_id)
+
+    def use_loyalty(self, customer: Customer) -> None:
+        """Marks the benefit as used (no commit: a sale can do it in its own transaction)."""
+        sales = self.sale_repository.list_by_customer(customer.id)
 
         progress = self._loyalty_progress(customer, self._purchases(sales), self._store())
 
@@ -141,11 +147,9 @@ class CustomerService:
         if not progress["eligible"]:
             raise ValueError("The customer has not reached the goal yet.")
 
-        # the database clock, the same one that stamps every sale
+        # the database clock, the same one that stamps every sale: a sale made in the same
+        # transaction has the very same time, so the discounted sale does not count again
         customer.loyalty_reset_at = func.now()
-        self.db.commit()
-
-        return self.get(customer_id)
 
     def _store(self) -> Store:
         return self.store_repository.get_by_id(self.store_id)

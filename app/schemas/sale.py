@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.models.sale import PaymentMethod, SaleStatus
 
@@ -32,7 +32,20 @@ class SaleCreate(BaseModel):
     packagings: list[SalePackagingCreate] = []
     payments: list[SalePaymentCreate] = []
 
+    # a discount on the whole sale, in % of the items or in R$ (one of them, or none)
+    discount_percent: float | None = Field(default=None, gt=0, le=100)
+    discount_amount: float | None = Field(default=None, gt=0)
+    # the discount is the customer's loyalty benefit: the loyalty count starts again
+    use_loyalty: bool = False
+
     model_config = {"str_strip_whitespace": True}
+
+    @model_validator(mode="after")
+    def one_kind_of_discount(self):
+        if self.discount_percent is not None and self.discount_amount is not None:
+            raise ValueError("Use the discount in % or in R$, not both.")
+
+        return self
 
     @field_validator("customer_name")
     @classmethod
@@ -97,6 +110,9 @@ class SaleResponse(BaseModel):
     items: list[SaleItemResponse] 
     packagings: list[SalePackagingResponse]
     payments: list[SalePaymentResponse]
+    # the items before the discount; total = subtotal - discount
+    subtotal: float
+    discount: float
     total: float
     paid_amount: float
     balance: float
