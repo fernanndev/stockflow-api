@@ -1,13 +1,16 @@
 from collections import defaultdict
 from decimal import Decimal
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.models.customer import Customer
 from app.models.sale import Sale, SaleStatus
+from app.models.store import LoyaltyMode, Store
 
 from app.repositories.customer import CustomerRepository
 from app.repositories.sale import SaleRepository
+from app.repositories.store import StoreRepository
 
 from app.schemas.customer import CustomerCreate, CustomerUpdate
 
@@ -19,6 +22,7 @@ class CustomerService:
         self.store_id = store_id
         self.repository = CustomerRepository(db, store_id)
         self.sale_repository = SaleRepository(db, store_id)
+        self.store_repository = StoreRepository(db)
 
     def find_or_create(self, name: str | None, phone: str | None) -> Customer | None:
         """The customer a sale belongs to; None for an anonymous sale."""
@@ -62,7 +66,7 @@ class CustomerService:
         self.db.commit()
         self.db.refresh(customer)
 
-        return self._with_stats(customer, [])
+        return self._with_stats(customer, [], self._store())
 
     def list_all(self) -> list[dict]:
         sales_by_customer: dict[int, list[Sale]] = defaultdict(list)
@@ -70,8 +74,10 @@ class CustomerService:
         for sale in self.sale_repository.list_with_customer():
             sales_by_customer[sale.customer_id].append(sale)
 
+        store = self._store()
+
         return [
-            self._with_stats(customer, sales_by_customer[customer.id])
+            self._with_stats(customer, sales_by_customer[customer.id], store)
             for customer in self.repository.list_all()
         ]
 
@@ -79,7 +85,7 @@ class CustomerService:
         customer = self._get(customer_id)
         sales = self.sale_repository.list_by_customer(customer_id)
 
-        return {**self._with_stats(customer, sales), "sales": sales}
+        return {**self._with_stats(customer, sales, self._store()), "sales": sales}
 
     def update(self, customer_id: int, data: CustomerUpdate) -> dict:
         customer = self._get(customer_id)
@@ -122,10 +128,62 @@ class CustomerService:
         if existing and existing.id != customer_id:
             raise ValueError("Customer already registered.")
 
-    def _with_stats(self, customer: Customer, sales: list[Sale]) -> dict:
+    def redeem_loyalty(self, customer_id: int) -> dict:
+        """The owner gave the benefit: the count starts again from zero."""
+        customer = self._get(customer_id)
+        sales = self.sale_repository.list_by_customer(customer_id)
+
+        progress = self._loyalty_progress(customer, self._purchases(sales), self._store())
+
+        if progress is None:
+            raise ValueError("The loyalty program is turned off.")
+
+        if not progress["eligible"]:
+            raise ValueError("The customer has not reached the goal yet.")
+
+        # the database clock, the same one that stamps every sale
+        customer.loyalty_reset_at = func.now()
+        self.db.commit()
+
+        return self.get(customer_id)
+
+    def _store(self) -> Store:
+        return self.store_repository.get_by_id(self.store_id)
+
+    def _purchases(self, sales: list[Sale]) -> list[Sale]:
+        # a sale with only gifts is not a purchase; canceled sales do not count
+        return [
+            sale
+            for sale in sales
+            if sale.status == SaleStatus.COMPLETED and sale.total > 0
+        ]
+
+    def _loyalty_progress(
+            self, customer: Customer, purchases: list[Sale], store: Store
+    ) -> dict | None:
+        if not store.loyalty_enabled:
+            return None
+
+        since = customer.loyalty_reset_at
+        counted = [sale for sale in purchases if since is None or sale.created_at > since]
+
+        if store.loyalty_mode == LoyaltyMode.PURCHASES:
+            current = Decimal(len(counted))
+        else:
+            current = sum((sale.total for sale in counted), Decimal(0))
+
+        return {
+            "mode": store.loyalty_mode,
+            "current": current,
+            "threshold": store.loyalty_threshold,
+            "percent": store.loyalty_percent,
+            "eligible": current >= store.loyalty_threshold,
+        }
+
+    def _with_stats(self, customer: Customer, sales: list[Sale], store: Store) -> dict:
         completed = [sale for sale in sales if sale.status == SaleStatus.COMPLETED]
         # a sale with only gifts is not a purchase
-        purchases = [sale for sale in completed if sale.total > 0]
+        purchases = self._purchases(sales)
 
         return {
             "id": customer.id,
@@ -136,4 +194,5 @@ class CustomerService:
             "total_spent": sum((sale.total for sale in purchases), Decimal(0)),
             "last_purchase_at": max((sale.created_at for sale in purchases), default=None),
             "open_balance": sum((sale.balance for sale in completed if sale.balance > 0), Decimal(0)),
+            "loyalty": self._loyalty_progress(customer, purchases, store),
         }

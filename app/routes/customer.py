@@ -56,6 +56,14 @@ def update_customer(customer_id: int, data: CustomerUpdate, store: Store = Depen
         raise to_http_error(e)
 
 
+@router.post("/{customer_id}/loyalty/redeem", response_model=CustomerDetailResponse)
+def redeem_loyalty(customer_id: int, store: Store = Depends(get_current_store), db: Session = Depends(get_db)):
+    try:
+        return CustomerService(db, store.id).redeem_loyalty(customer_id)
+    except ValueError as e:
+        raise to_http_error(e)
+
+
 @router.delete("/{customer_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_customer(customer_id: int, store: Store = Depends(get_current_store), db: Session = Depends(get_db)):
     try:

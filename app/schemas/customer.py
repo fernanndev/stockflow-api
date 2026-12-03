@@ -3,6 +3,7 @@ from datetime import datetime
 from pydantic import BaseModel, Field, field_validator
 
 from app.schemas.sale import SaleResponse
+from app.models.store import LoyaltyMode
 
 
 class Customerbase(BaseModel):
@@ -32,6 +33,15 @@ class Customerbase(BaseModel):
         return value or None
 
 
+class LoyaltyProgress(BaseModel):
+    mode: LoyaltyMode
+    # purchases or R$ counted since the last time the benefit was used
+    current: float
+    threshold: float
+    percent: float
+    eligible: bool
+
+
 class CustomerCreate(Customerbase):
     pass
 
@@ -50,6 +60,8 @@ class CustomerResponse(BaseModel):
     total_spent: float
     last_purchase_at: datetime | None
     open_balance: float
+    # None while the store's loyalty program is turned off
+    loyalty: LoyaltyProgress | None
 
     model_config = {"from_attributes": True}
 
