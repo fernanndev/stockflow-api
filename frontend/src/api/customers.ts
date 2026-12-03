@@ -27,6 +27,12 @@ export async function updateCustomer(id: number, data: CustomerInput): Promise<C
     return response.data
 }
 
+// the owner gave the benefit: the customer's count starts again from zero
+export async function redeemLoyalty(id: number): Promise<CustomerDetail> {
+    const response = await api.post<CustomerDetail>(`/customers/${id}/loyalty/redeem`)
+    return response.data
+}
+
 export async function deleteCustomer(id: number): Promise<void> {
     await api.delete(`/customers/${id}`)
 }

@@ -1,5 +1,5 @@
 import { api } from "./client"
-import type { StorePlan, StoreSettings } from "../types"
+import type { LoyaltyRules, StorePlan, StoreSettings } from "../types"
 
 // the store the user is working in (the header says which one); public, for the login screen
 export async function getStore(): Promise<StoreSettings> {
@@ -27,7 +27,17 @@ export async function deleteStoreLogo(): Promise<StoreSettings> {
     return response.data
 }
 
-export async function getStores(): Promise<StoreSettings[]> {
+export async function getLoyaltyRules(): Promise<LoyaltyRules> {
+    const response = await api.get<LoyaltyRules>("/store/loyalty")
+    return response.data
+}
+
+export async function updateLoyaltyRules(data: LoyaltyRules): Promise<LoyaltyRules> {
+    const response = await api.put<LoyaltyRules>("/store/loyalty", data)
+    return response.data
+}
+
+export async function getStores():Promise<StoreSettings[]> {
     const response = await api.get<StoreSettings[]>("/stores/")
     return response.data
 }

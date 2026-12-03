@@ -198,15 +198,35 @@ export interface SaleList {
     total_open: number
 }
 
+export type LoyaltyMode = "purchases" | "amount"
+
+// the rules each store edits; the percent is only a value suggested to the seller
+export interface LoyaltyRules {
+    enabled: boolean
+    mode: LoyaltyMode
+    threshold: number
+    percent: number
+}
+
+// where one customer stands; null while the store's program is turned off
+export interface LoyaltyProgress {
+    mode: LoyaltyMode
+    current: number
+    threshold: number
+    percent: number
+    eligible: boolean
+}
+
 export interface Customer {
     id: number
     name: string
     phone: string | null
-    notes: string | null 
+    notes: string | null
     purchases: number
     total_spent: number
     last_purchase_at: number
     open_balance: number
+    loyalty: LoyaltyProgress | null
 }
 
 export interface CustomerDetail extends Customer {

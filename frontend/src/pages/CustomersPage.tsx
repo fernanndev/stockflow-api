@@ -16,6 +16,7 @@ import { useNotice } from "../hooks/useNotice"
 import type { Customer } from "../types"
 
 import { formatCurrency, normalizeText } from "../utils/format"
+import { loyaltyProgressText } from "../utils/loyalty"
 import { formatPhone } from "../utils/sales"
 
 const PAGE_SIZE = 15
@@ -28,10 +29,21 @@ function formatLastPurchase(customer: Customer): string {
         : "—"
 }
 
+function LoyaltyBadge({ loyalty }: { loyalty: Customer["loyalty"] }) {
+    if (!loyalty) return <span className="text-slate-400">—</span>
+
+    if (loyalty.eligible) {
+        return <span className="badge bg-emerald-100 text-emerald-800">Meta atingida</span>
+    }
+
+    return <span className="text-xs text-slate-500">{loyaltyProgressText(loyalty)}</span>
+}
+
 export function CustomersPage() {
     const [searchParams, setSearchParams] = useSearchParams()
     const search = searchParams.get("q") ?? ""
     const onlyOpen = searchParams.get("filter") === "open"
+    const onlyGoal = searchParams.get("filter") === "goal"
 
     const [customers, setCustomers] = useState<Customer[]>([])
     const [error, setError] = useState<string | null>(null)
@@ -74,6 +86,7 @@ export function CustomersPage() {
 
     const filtered = customers.filter((customer) => {
         if (onlyOpen && customer.open_balance <= 0) return false
+        if (onlyGoal && !customer.loyalty?.eligible) return false
         if (!text) return true
 
         return (
@@ -82,6 +95,8 @@ export function CustomersPage() {
         )
     })
 
+    // the loyalty column and filter only exist while the store's program is on
+    const hasLoyalty = customers.some((customer) => customer.loyalty !== null)
     const debtors = customers.filter((customer) => customer.open_balance > 0)
     const totalOpen = debtors.reduce((sum, customer) => sum + customer.open_balance, 0)
 
@@ -175,12 +190,13 @@ export function CustomersPage() {
                     className={`${inputClass} w-full sm:max-w-sm`}
                 />
                 <select
-                    value={onlyOpen ? "open" : ""}
+                    value={onlyOpen ? "open" : onlyGoal ? "goal" : ""}
                     onChange={(e) => setFilter("filter", e.target.value)}
                     className={`${inputClass} w-full sm:w-auto`}
                 >
                     <option value="">Todos os clientes</option>
                     <option value="open">Com fiado em aberto</option>
+                    {hasLoyalty && <option value="goal">Com meta de fidelidade atingida</option>}
                 </select>
             </div>
 
@@ -203,6 +219,9 @@ export function CustomersPage() {
                                     <th className="px-4 py-3 text-right font-medium">Total gasto</th>
                                     <th className="px-4 py-3 font-medium">Última compra</th>
                                     <th className="px-4 py-3 text-right font-medium">Em aberto</th>
+                                    {hasLoyalty && (
+                                        <th className="px-4 py-3 font-medium">Fidelidade</th>
+                                    )}
                                     <th className="px-4 py-3 font-medium">Ações</th>
                                 </tr>
                             </thead>
@@ -241,6 +260,11 @@ export function CustomersPage() {
                                                 ? formatCurrency(customer.open_balance)
                                                 : "—"}
                                         </td>
+                                        {hasLoyalty && (
+                                            <td className="whitespace-nowrap px-4 py-3">
+                                                <LoyaltyBadge loyalty={customer.loyalty} />
+                                            </td>
+                                        )}
                                         <td
                                             className="px-4 py-3"
                                             onClick={(e) => e.stopPropagation()}
@@ -296,6 +320,12 @@ export function CustomersPage() {
                                     · {formatCurrency(customer.total_spent)} · última{" "}
                                     {formatLastPurchase(customer)}
                                 </p>
+
+                                {customer.loyalty && (
+                                    <p className="mt-1">
+                                        <LoyaltyBadge loyalty={customer.loyalty} />
+                                    </p>
+                                )}
 
                                 <div 
                                     className="mt-3 grid grid-cols-2 gap-2 text-sm font-medium"

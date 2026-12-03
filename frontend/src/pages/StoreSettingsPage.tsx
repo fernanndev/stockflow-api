@@ -1,6 +1,7 @@
 import { useRef, useState, type CSSProperties } from "react"
 import axios from "axios"
 import { deleteStoreLogo, updateStore, uploadStoreLogo } from "../api/store"
+import { LoyaltySettings } from "../components/LoyaltySettings"
 import { Notice } from "../components/Notice"
 import { useStore } from "../context/storeContext"
 import { useNotice } from "../hooks/useNotice"
@@ -373,6 +374,9 @@ export function StoreSettingsPage() {
                             {saving ? "Salvando..." : "Salvar configurações"}
                         </button>
                     </div>
+
+                    {/* has its own save button: the rules are saved apart from the look */}
+                    <LoyaltySettings onSaved={showNotice} />
                 </div>
 
                 <aside className="sticky top-[4.5rem] z-20 order-first lg:top-24 lg:order-2">

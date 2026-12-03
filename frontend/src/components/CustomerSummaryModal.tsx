@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react"
-import { getCustomer } from "../api/customers"
+import { getCustomer, redeemLoyalty } from "../api/customers"
 import type { Customer, Sale } from "../types"
 import { formatCurrency } from "../utils/format"
+import { loyaltyPercentDone, loyaltyProgressText } from "../utils/loyalty"
 import {
     customerChargeMessage,
     formatPhone,
@@ -46,6 +47,8 @@ export function CustomerSummaryModal({
     const [sales, setSales] = useState<Sale[] | null>(null)
     const [error, setError] = useState<string | null>(null)
     const [selectedId, setSelectedId] = useState<number | null>(null)
+    const [redeeming, setRedeeming] = useState(false)
+    const [redeemError, setRedeemError] = useState<string | null>(null)
 
     const load = useCallback(async () => {
         try {
@@ -74,6 +77,23 @@ export function CustomerSummaryModal({
         await load()
         onChanged(message)
     }
+
+    async function handleRedeem() {
+        setRedeemError(null)
+        setRedeeming(true)
+
+        try {
+            await redeemLoyalty(customer.id)
+            await load()
+            onChanged(`Benefício de ${customer.name} registrado. A contagem voltou a zero.`)
+        } catch {
+            setRedeemError("Não foi possível registrar o benefício. Tente novamente.")
+        } finally {
+            setRedeeming(false)
+        }
+    }
+
+    const loyalty = customer.loyalty
 
     return (
         <>
@@ -130,6 +150,70 @@ export function CustomerSummaryModal({
                             </span>
                         </Field>
                     </dl>
+
+                    {loyalty && (
+                        <div
+                            className={`rounded-lg border p-3 ${
+                                loyalty.eligible
+                                    ? "border-emerald-200 bg-emerald-50"
+                                    : "border-slate-200 bg-slate-50"
+                            }`}
+                        >
+                            <p
+                                className={`text-xs font-medium uppercase tracking-wide ${
+                                    loyalty.eligible ? "text-emerald-800" : "text-slate-500"
+                                }`}
+                            >
+                                Fidelidade
+                            </p>
+
+                            <p className="mt-1 text-sm font-medium text-slate-900">
+                                {loyaltyProgressText(loyalty)}
+                            </p>
+
+                            <div
+                                className="mt-2 h-2 overflow-hidden rounded-full bg-slate-200"
+                                role="progressbar"
+                                aria-valuemin={0}
+                                aria-valuemax={100}
+                                aria-valuenow={loyaltyPercentDone(loyalty)}
+                            >
+                                <div
+                                    style={{ width: `${loyaltyPercentDone(loyalty)}%` }}
+                                    className={`h-full ${
+                                        loyalty.eligible ? "bg-emerald-600" : "bg-brand-700"
+                                    }`}
+                                />
+                            </div>
+
+                            {loyalty.eligible ? (
+                                <>
+                                    <p className="mt-2 text-sm text-emerald-900">
+                                        Meta atingida: este cliente tem direito a um desconto
+                                        {loyalty.percent > 0 && ` (sugestão: ${loyalty.percent}%)`}.
+                                        Dê o desconto na venda e depois registre abaixo.
+                                    </p>
+
+                                    {redeemError && (
+                                        <p className="mt-2 text-sm text-red-600">{redeemError}</p>
+                                    )}
+
+                                    <button
+                                        type="button"
+                                        onClick={handleRedeem}
+                                        disabled={redeeming}
+                                        className="btn btn-primary mt-3 w-full"
+                                    >
+                                        {redeeming ? "Registrando..." : "Benefício usado"}
+                                    </button>
+                                </>
+                            ) : (
+                                <p className="mt-2 text-xs text-slate-500">
+                                    Ainda não atingiu a meta.
+                                </p>
+                            )}
+                        </div>
+                    )}
 
                     {openSales.length > 0 && (
                         <div className="rounded-lg border border-amber-200 bg-amber-50 p-3">
