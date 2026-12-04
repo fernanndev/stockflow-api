@@ -13,8 +13,9 @@ import { SaleProductCard } from "../components/SaleProductCard"
 import { SaleVariationPicker } from "../components/SaleVariationPicker"
 import { CustomerFormModal } from "../components/CustomerFormModal"
 import { CustomerPicker } from "../components/CustomerPicker"
+import { ReceiptModal } from "../components/ReceiptModal"
 
-import type { Packaging, PaymentMethod, Product, Customer, VariationType } from "../types"
+import type { Packaging, PaymentMethod, Product, Customer, Sale, VariationType } from "../types"
 
 import { cardUnitPrice } from "../utils/cardPrice"
 import { formatCurrency, normalizeText } from "../utils/format"
@@ -100,6 +101,8 @@ export function NewSalePage() {
 
     const [error, setError] = useState<string | null>(null)
     const [saving, setSaving] = useState(false)
+    // the sale just saved: its receipt is shown before going back to the list
+    const [createdSale, setCreatedSale] = useState<Sale | null>(null)
     const [panelOpen, setPanelOpen] = useState(false)
 
     const [scanMessage, setScanMessage] = useState<{ ok: boolean; text: string } | null>(null)
@@ -469,7 +472,7 @@ export function NewSalePage() {
         setSaving(true)
 
         try {
-            await createSale({
+            const created = await createSale({
                 customer_id: customer?.id ?? null,
                 items: items.map((line) => ({
                     product_id: line.product.id,
@@ -495,7 +498,7 @@ export function NewSalePage() {
                 ...(usingLoyalty ? { use_loyalty: true } : {}),
             })
 
-            navigate("/sales")
+            setCreatedSale(created)
         } catch (e) {
             const detail =
                 isAxiosError(e) && typeof e.response?.data?.detail === "string"
@@ -1161,6 +1164,10 @@ export function NewSalePage() {
             onClose={() => setShowCustomerForm(false)}
             onSaved={handleCustomerSaved}
         />
+
+        {createdSale && (
+            <ReceiptModal sale={createdSale} onClose={() => navigate("/sales")} />
+        )}
 
         {pickerProduct && (
             <SaleVariationPicker

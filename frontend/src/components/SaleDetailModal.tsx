@@ -13,6 +13,7 @@ import {
 } from "../utils/sales"
 import { ConfirmDialog } from "./ConfirmDialog"
 import { Modal } from "./Modal"
+import { ReceiptModal } from "./ReceiptModal"
 
 interface SaleDetailModalProps {
     sale: Sale
@@ -46,6 +47,7 @@ export function SaleDetailModal({ sale, onClose, onChanged }: SaleDetailModalPro
     const [error, setError] = useState<string | null>(null)
     const [saving, setSaving] = useState(false)
     const [confirmCancel, setConfirmCancel] = useState(false)
+    const [showReceipt, setShowReceipt] = useState(false)
 
     const situation = saleSituation(sale)
     const isCompleted = sale.status === "completed"
@@ -95,7 +97,13 @@ export function SaleDetailModal({ sale, onClose, onChanged }: SaleDetailModalPro
 
     return (
         <>
-            <Modal open title={`Venda #${sale.id}`} onClose={onClose} widthClass="max-w-lg">
+            {/* hidden while the receipt is open, so only one modal (and one Esc key) is active */}
+            <Modal
+                open={!showReceipt}
+                title={`Venda #${sale.id}`}
+                onClose={onClose}
+                widthClass="max-w-lg"
+            >
                 <div className="space-y-5">
                     <div className="flex items-center justify-between gap-3">
                         <p className="text-sm text-slate-600">
@@ -305,16 +313,29 @@ export function SaleDetailModal({ sale, onClose, onChanged }: SaleDetailModalPro
                         ) : (
                             <span />
                         )}
-                        <button
-                            type="button"
-                            onClick={onClose}
-                            className="btn btn-ghost"
-                        >
-                            Fechar
-                        </button>
+                        <div className="flex gap-2">
+                            {isCompleted && (
+                                <button
+                                    type="button"
+                                    onClick={() => setShowReceipt(true)}
+                                    className="btn btn-secondary"
+                                >
+                                    Recibo
+                                </button>
+                            )}
+                            <button
+                                type="button"
+                                onClick={onClose}
+                                className="btn btn-ghost"
+                            >
+                                Fechar
+                            </button>
+                        </div>
                     </div>
                 </div>
             </Modal>
+
+            {showReceipt && <ReceiptModal sale={sale} onClose={() => setShowReceipt(false)} />}
 
             <ConfirmDialog
                 open={confirmCancel}
@@ -326,4 +347,4 @@ export function SaleDetailModal({ sale, onClose, onChanged }: SaleDetailModalPro
             />
         </>
     )
-}
+}
