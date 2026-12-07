@@ -32,11 +32,17 @@ export interface SaleCreateInput {
     customer_name?: string | null
     customer_phone?: string | null
     items: {
-        product_id: number
-        variation_id: number
+        // no product_id = an item that is not registered (it needs the price)
+        product_id?: number
+        variation_id?: number
         quantity: number
         unit_price: number
         is_gift: boolean
+        name?: string
+        unit_cost?: number
+        // also create it as a product, with no stock
+        register_as_product?: boolean
+        category_id?: number
     }[]
     packagings: { packaging_id: number; quantity: number }[]
     payments: SalePaymentInput[]

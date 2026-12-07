@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 
 import { isAxiosError } from "axios"
 import { Link, useNavigate } from "react-router-dom"
 
+import { getCategories } from "../api/categories"
 import { getPackagings } from "../api/packagings"
 import { getProducts } from "../api/products"
 import { getVariationTypes } from "../api/variationTypes"
@@ -14,16 +15,27 @@ import { SaleVariationPicker } from "../components/SaleVariationPicker"
 import { CustomerFormModal } from "../components/CustomerFormModal"
 import { CustomerPicker } from "../components/CustomerPicker"
 import { ReceiptModal } from "../components/ReceiptModal"
+import { CustomItemModal, type CustomItemData } from "../components/CustomItemModal"
 
-import type { Packaging, PaymentMethod, Product, Customer, Sale, VariationType } from "../types"
+import type { Category, Packaging, PaymentMethod, Product, Customer, Sale, VariationType } from "../types"
 
-import { cardUnitPrice } from "../utils/cardPrice"
+import { automaticCardPrice, cardUnitPrice } from "../utils/cardPrice"
 import { formatCurrency, normalizeText } from "../utils/format"
 import { PAYMENT_METHOD_OPTIONS } from "../utils/sales"
 
+// an item that is not registered: it has no product, no variation and takes no stock
+interface CustomPart {
+    name: string
+    cost: string
+    registerAs: boolean
+    categoryId: number | null
+}
+
 interface ItemLine {
     key: number
-    product: Product
+    // null = an unregistered item (see `custom`)
+    product: Product | null
+    custom?: CustomPart
     variationId: number
     quantity: string
     unitPrice: string
@@ -58,6 +70,10 @@ function toCents(value: number): number {
     return Math.round(value * 100)
 }
 
+function lineName(line: ItemLine): string {
+    return line.product?.name ?? (line.custom?.name || "Item avulso")
+}
+
 function defaultVariationId(product: Product): number {
     const withStock = product.variations.find((variation) => variation.stock_quantity > 0)
     return (withStock ?? product.variations[0]).id
@@ -78,6 +94,8 @@ export function NewSalePage() {
     const nextKey = useRef(1)
 
     const [products, setProducts] = useState<Product[]>([])
+    // every category of the store, also the ones without products (for a new store)
+    const [allCategories, setAllCategories] = useState<Category[]>([])
     const [variationTypes, setVariationTypes] = useState<VariationType[]>([])
     const [pickerProduct, setPickerProduct] = useState<Product | null>(null)
     const [packagings, setPackagings] = useState<Packaging[]>([])
@@ -92,6 +110,7 @@ export function NewSalePage() {
     const [payments, setPayments] = useState<PaymentLine[]>([])
     const [customer, setCustomer] = useState<Customer | null>(null)
     const [showCustomerForm, setShowCustomerForm] = useState(false)
+    const [showCustomItem, setShowCustomItem] = useState(false)
 
     // a discount on the whole sale (loyalty benefit, first purchase, a deal with the customer)
     const [discountMode, setDiscountMode] = useState<"percent" | "amount">("percent")
@@ -124,16 +143,19 @@ export function NewSalePage() {
     useEffect(() => {
         async function load() {
             try {
-                const [productList, packagingList, customerList, typeList] = await Promise.all([
+                const [productList, packagingList, customerList, typeList, categoryList] =
+                    await Promise.all([
                     getProducts(),
                     getPackagings(),
                     getCustomers(),
                     // only used to order the options; the sale still works without it
                     getVariationTypes().catch(() => []),
+                    getCategories().catch(() => []),
                 ])
 
                 setProducts(productList)
                 setVariationTypes(typeList)
+                setAllCategories(categoryList)
                 setPackagings(packagingList)
                 setCustomers(customerList)
             } catch {
@@ -171,7 +193,11 @@ export function NewSalePage() {
             line.isGift
                 ? sum
                 : sum +
-                  toCents(cardUnitPrice(line.product, toNumber(line.unitPrice))) *
+                  toCents(
+                      line.product
+                          ? cardUnitPrice(line.product, toNumber(line.unitPrice))
+                          : automaticCardPrice(toNumber(line.unitPrice)),
+                  ) *
                       toQuantity(line.quantity),
         0,
     )
@@ -196,9 +222,15 @@ export function NewSalePage() {
         .filter((line) => line.method === "credit_card")
         .reduce((sum, line) => sum + machineCents(toCents(toNumber(line.amount))), 0)
 
-    const costKnown = items.every((line) => line.product.cost_price !== null)
+    function unitCostOf(line: ItemLine): number | null {
+        if (line.product) return line.product.cost_price
+
+        return line.custom?.cost.trim() ? toNumber(line.custom.cost) : null
+    }
+
+    const costKnown = items.every((line) => unitCostOf(line) !== null)
     const itemsCostCents = items.reduce(
-        (sum, line) => sum + toCents(line.product.cost_price ?? 0) * toQuantity(line.quantity),
+        (sum, line) => sum + toCents(unitCostOf(line) ?? 0) * toQuantity(line.quantity),
         0,
     )
     const packagingsCostCents = usedPackagings.reduce((sum, line) => {
@@ -234,6 +266,8 @@ export function NewSalePage() {
     const inSale = new Map<number, number>()
 
     for (const line of items) {
+        if (!line.product) continue
+
         inSale.set(line.variationId, (inSale.get(line.variationId) ?? 0) + toQuantity(line.quantity))
     }
 
@@ -249,7 +283,7 @@ export function NewSalePage() {
 
     function addProduct(product: Product, variationId: number = defaultVariationId(product)) {
         const existing = items.find(
-            (line) => line.product.id === product.id && line.variationId === variationId,
+            (line) => line.product?.id === product.id && line.variationId === variationId,
         )
 
         if (existing) {
@@ -327,7 +361,31 @@ export function NewSalePage() {
         })
     }
 
+    function addCustomItem(data: CustomItemData) {
+        setItems((current) => [
+            ...current,
+            {
+                key: nextKey.current++,
+                product: null,
+                custom: {
+                    name: data.name,
+                    cost: data.cost,
+                    registerAs: data.registerAs,
+                    categoryId: data.registerAs ? data.categoryId : null,
+                },
+                variationId: 0,
+                quantity: data.quantity,
+                unitPrice: String(toNumber(data.price)),
+                isGift: false,
+            },
+        ])
+        setShowCustomItem(false)
+    }
+
+    // an unregistered item has no stock to run out of
     function stockOf(line: ItemLine): number {
+        if (!line.product) return Number.POSITIVE_INFINITY
+
         return line.product.variations.find((v) => v.id === line.variationId)?.stock_quantity ?? 0
     }
 
@@ -423,12 +481,12 @@ export function NewSalePage() {
             const quantity = toQuantity(line.quantity)
 
             if (quantity <= 0) {
-                setError(`Informe a quantidade de "${line.product.name}".`)
+                setError(`Informe a quantidade de "${lineName(line)}".`)
                 return
             }
 
             if (toNumber(line.unitPrice) < 0) {
-                setError(`O preço de "${line.product.name}" não pode ser negativo.`)
+                setError(`O preço de "${lineName(line)}" não pode ser negativo.`)
                 return
             }
 
@@ -436,7 +494,7 @@ export function NewSalePage() {
             stockUsed.set(line.variationId, used)
 
             if (used > stockOf(line)) {
-                setError(`Estoque insuficiente de "${line.product.name}".`)
+                setError(`Estoque insuficiente de "${lineName(line)}".`)
                 return
             }
         }
@@ -475,11 +533,19 @@ export function NewSalePage() {
             const created = await createSale({
                 customer_id: customer?.id ?? null,
                 items: items.map((line) => ({
-                    product_id: line.product.id,
-                    variation_id: line.variationId,
                     quantity: toQuantity(line.quantity),
                     unit_price: toNumber(line.unitPrice),
                     is_gift: line.isGift,
+                    ...(line.product
+                        ? { product_id: line.product.id, variation_id: line.variationId }
+                        : {
+                              name: line.custom?.name || undefined,
+                              unit_cost: line.custom?.cost.trim()
+                                  ? toNumber(line.custom.cost)
+                                  : undefined,
+                              register_as_product: line.custom?.registerAs ?? false,
+                              category_id: line.custom?.categoryId ?? undefined,
+                          }),
                 })),
                 packagings: usedPackagings
                     .filter((line) => toQuantity(line.quantity) > 0)
@@ -527,15 +593,24 @@ export function NewSalePage() {
             <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
                 {/* Left: product catalog */}
                 <section className="min-w-0">
-                    <input
-                        ref={searchRef}
-                        type="search"
-                        placeholder="Buscar por nome ou bipar o código de barras"
-                        value={search}
-                        onChange={(e) => changeSearch(e.target.value)}
-                        onKeyDown={handleSearchKeyDown}
-                        className={inputClass}
-                    />
+                    <div className="flex gap-2">
+                        <input
+                            ref={searchRef}
+                            type="search"
+                            placeholder="Buscar por nome ou bipar o código de barras"
+                            value={search}
+                            onChange={(e) => changeSearch(e.target.value)}
+                            onKeyDown={handleSearchKeyDown}
+                            className={inputClass}
+                        />
+                        <button
+                            type="button"
+                            onClick={() => setShowCustomItem(true)}
+                            className="btn btn-secondary shrink-0"
+                        >
+                            + Item avulso
+                        </button>
+                    </div>
 
                     {scanMessage && (
                         <p
@@ -649,9 +724,16 @@ export function NewSalePage() {
                                                     <div className="flex items-start justify-between gap-3">
                                                         <div className="min-w-0">
                                                             <p className="font-medium text-slate-900">
-                                                                {line.product.name}
+                                                                {lineName(line)}
                                                             </p>
-                                                            {line.product.variations.length > 1 ? (
+                                                            {!line.product ? (
+                                                                <p className="text-xs text-slate-500">
+                                                                    Item avulso
+                                                                    {line.custom?.registerAs
+                                                                        ? " · será cadastrado como produto (estoque 0)"
+                                                                        : " · sem estoque"}
+                                                                </p>
+                                                            ) : line.product.variations.length > 1 ? (
                                                                 <select
                                                                     value={line.variationId}
                                                                     onChange={(e) =>
@@ -750,6 +832,7 @@ export function NewSalePage() {
                                                     </div>
 
                                                     <div className="mt-3 flex items-center justify-between">
+                                                        {line.product ? (
                                                         <label className="flex items-center gap-2 text-sm text-slate-700">
                                                             <input
                                                                 type="checkbox"
@@ -762,6 +845,9 @@ export function NewSalePage() {
                                                             />
                                                             Brinde
                                                         </label>
+                                                        ) : (
+                                                            <span />
+                                                        )}
                                                         <p className="text-sm font-semibold tabular-nums text-slate-900">
                                                             {formatCurrency(lineTotal)}
                                                         </p>
@@ -1158,6 +1244,13 @@ export function NewSalePage() {
         </form>
 
         {/* Outside the <form>: the customer form has its own <form>, and saving it must not finish the sale */}
+        <CustomItemModal
+            open={showCustomItem}
+            categories={allCategories}
+            onClose={() => setShowCustomItem(false)}
+            onAdd={addCustomItem}
+        />
+
         <CustomerFormModal
             open={showCustomerForm}
             customer={null}
