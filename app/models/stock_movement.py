@@ -38,13 +38,15 @@ class StockMovement(BaseModel):
     # same store as the product
     store_id: Mapped[int] = mapped_column(ForeignKey("stores.id"), index=True)
 
-    product_id: Mapped[int] = mapped_column(ForeignKey("products.id"))
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id"), index=True)
     product: Mapped["Product"] = relationship(back_populates="movements")
 
-    variation_id: Mapped[int] = mapped_column(ForeignKey("variations.id"))
+    variation_id: Mapped[int] = mapped_column(ForeignKey("variations.id"), index=True)
     variation: Mapped["Variation"] = relationship(back_populates="movements")
 
-    sale_id: Mapped[int | None] = mapped_column(ForeignKey("sales.id", ondelete="SET NULL"))
+    sale_id: Mapped[int | None] = mapped_column(
+        ForeignKey("sales.id", ondelete="SET NULL"), index=True
+    )
     sale: Mapped["Sale"] = relationship(back_populates="movements")
 
     allocations: Mapped[list["MovementAllocation"]] = relationship(

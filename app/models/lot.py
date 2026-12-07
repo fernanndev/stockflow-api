@@ -11,5 +11,5 @@ class Lot(BaseModel):
     quantity: Mapped[int] = mapped_column(default=0)
     expiration_date: Mapped[date | None] = mapped_column(Date)
 
-    variation_id: Mapped[int] = mapped_column(ForeignKey("variations.id"))
+    variation_id: Mapped[int] = mapped_column(ForeignKey("variations.id"), index=True)
     variation: Mapped["Variation"] = relationship(back_populates="lots")

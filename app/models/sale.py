@@ -96,10 +96,15 @@ class SaleItem(BaseModel):
     product_name: Mapped[str] = mapped_column(String(150))
     variation_name: Mapped[str] = mapped_column(String(100))
 
-    sale_id: Mapped[int] = mapped_column(ForeignKey("sales.id", ondelete="CASCADE"))
+    sale_id: Mapped[int] = mapped_column(
+        ForeignKey("sales.id", ondelete="CASCADE"), index=True
+    )
     sale: Mapped["Sale"] = relationship(back_populates="items")
 
-    product_id: Mapped[int | None] = mapped_column(ForeignKey("products.id", ondelete="SET NULL"))
+    # indexed: the product list asks "when was it last sold?" for every product
+    product_id: Mapped[int | None] = mapped_column(
+        ForeignKey("products.id", ondelete="SET NULL"), index=True
+    )
     variation_id: Mapped[int | None] = mapped_column(ForeignKey("variations.id", ondelete="SET NULL"))
 
 
@@ -110,7 +115,9 @@ class SalePackaging(BaseModel):
     unit_cost: Mapped[float] = mapped_column(Numeric(10, 4))
     packaging_name: Mapped[str] = mapped_column(String(100))
 
-    sale_id: Mapped[int] = mapped_column(ForeignKey("sales.id", ondelete="CASCADE"))
+    sale_id: Mapped[int] = mapped_column(
+        ForeignKey("sales.id", ondelete="CASCADE"), index=True
+    )
     sale: Mapped["Sale"] = relationship(back_populates="packagings")
 
     packaging_id: Mapped[int | None] = mapped_column(
@@ -126,5 +133,7 @@ class SalePayment(BaseModel):
     amount: Mapped[float] = mapped_column(Numeric(10, 2))
     method: Mapped[PaymentMethod] = mapped_column(Enum(PaymentMethod, native_enum=False, length=20))
 
-    sale_id: Mapped[int] = mapped_column(ForeignKey("sales.id", ondelete="CASCADE"))
+    sale_id: Mapped[int] = mapped_column(
+        ForeignKey("sales.id", ondelete="CASCADE"), index=True
+    )
     sale: Mapped["Sale"] = relationship(back_populates="payments")
