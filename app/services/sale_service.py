@@ -6,6 +6,10 @@ from sqlalchemy.orm import Session
 from app.models.sale import Sale, SaleItem, SalePackaging, SalePayment, SaleStatus
 from app.models.stock_movement import MovementReason, MovementType
 
+from app.models.product import Product
+from app.models.variation import Variation
+
+from app.repositories.category import CategoryRepository
 from app.repositories.packaging import PackagingRepository
 from app.repositories.product import ProductRepository
 from app.repositories.sale import SaleRepository
@@ -19,9 +23,11 @@ from app.schemas.sale import (
     SalePaymentCreate,
 )
 
+from app.services.product_service import DEFAULT_VARIATION_NAME
 from app.services.stock_movement_service import StockMovementService
 
 CENT = Decimal("0.01")
+CUSTOM_ITEM_NAME = "Item avulso"
 
 
 def money(value) -> Decimal:
@@ -36,6 +42,7 @@ class SaleService:
         self.repository = SaleRepository(db, store_id)
         self.product_repository = ProductRepository(db, store_id)
         self.packaging_repository = PackagingRepository(db, store_id)
+        self.category_repository = CategoryRepository(db, store_id)
         self.movements = StockMovementService(db, store_id)
 
     def create(self, data: SaleCreate) -> Sale:
@@ -198,7 +205,53 @@ class SaleService:
 
         sale.discount = discount
 
+    def _add_custom_item(self, sale: Sale, item: SaleItemCreate) -> None:
+        """An item that is not registered: it takes no stock, it only goes into the sale."""
+        name = item.name or CUSTOM_ITEM_NAME
+        unit_price = money(item.unit_price)
+        unit_cost = money(item.unit_cost) if item.unit_cost is not None else None
+        product_id = None
+        variation_id = None
+
+        if item.register_as_product:
+            category = self.category_repository.get_by_id(item.category_id)
+
+            if not category:
+                raise ValueError("Category not found.")
+
+            # built here (not by ProductService) so it all stays in the sale's transaction
+            product = Product(
+                name=name,
+                price=unit_price,
+                cost_price=unit_cost or Decimal(0),
+                category_id=category.id,
+                store_id=self.store_id,
+            )
+            variation = Variation(name=DEFAULT_VARIATION_NAME, store_id=self.store_id)
+            product.variations.append(variation)
+            self.db.add(product)
+            self.db.flush()
+
+            product_id = product.id
+            variation_id = variation.id
+
+        sale.items.append(
+            SaleItem(
+                product_id=product_id,
+                variation_id=variation_id,
+                product_name=name,
+                variation_name=DEFAULT_VARIATION_NAME,
+                quantity=item.quantity,
+                unit_price=unit_price,
+                unit_cost=unit_cost,
+                is_gift=False,
+            )
+        )
+
     def _add_item(self, sale: Sale, item: SaleItemCreate) -> None:
+        if item.product_id is None:
+            return self._add_custom_item(sale, item)
+
         product = self.product_repository.get_by_id(item.product_id)
 
         if not product:

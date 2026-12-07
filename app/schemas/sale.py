@@ -6,12 +6,41 @@ from app.models.sale import PaymentMethod, SaleStatus
 
 
 class SaleItemCreate(BaseModel):
-    product_id: int
+    # empty = an item that is not registered ("item avulso"): it needs name and price
+    product_id: int | None = None
     variation_id: int | None = None
     quantity: int = Field(gt=0)
     # empty = the product price; a gift always uses the product price
     unit_price: float | None = Field(default=None, ge=0)
     is_gift: bool = False
+
+    # only for an unregistered item
+    name: str | None = Field(default=None, max_length=150)
+    unit_cost: float | None = Field(default=None, ge=0)
+    # also register it as a product (stock 0), so the next sale can use it
+    register_as_product: bool = False
+    category_id: int | None = None
+
+    model_config = {"str_strip_whitespace": True}
+
+    @model_validator(mode="after")
+    def check_unregistered_item(self):
+        if self.product_id is not None:
+            if self.name or self.unit_cost is not None or self.register_as_product:
+                raise ValueError("Name, cost and registration are only for an unregistered item.")
+
+            return self
+
+        if self.unit_price is None:
+            raise ValueError("An unregistered item needs a price.")
+
+        if self.is_gift:
+            raise ValueError("An unregistered item cannot be a gift.")
+
+        if self.register_as_product and (not self.name or self.category_id is None):
+            raise ValueError("To register the item as a product, give a name and a category.")
+
+        return self
 
 
 class SalePackagingCreate(BaseModel):
