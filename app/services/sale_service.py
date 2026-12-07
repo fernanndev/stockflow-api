@@ -27,7 +27,6 @@ from app.services.product_service import DEFAULT_VARIATION_NAME
 from app.services.stock_movement_service import StockMovementService
 
 CENT = Decimal("0.01")
-CUSTOM_ITEM_NAME = "Item avulso"
 
 
 def money(value) -> Decimal:
@@ -207,7 +206,7 @@ class SaleService:
 
     def _add_custom_item(self, sale: Sale, item: SaleItemCreate) -> None:
         """An item that is not registered: it takes no stock, it only goes into the sale."""
-        name = item.name or CUSTOM_ITEM_NAME
+        name = item.name
         unit_price = money(item.unit_price)
         unit_cost = money(item.unit_cost) if item.unit_cost is not None else None
         product_id = None

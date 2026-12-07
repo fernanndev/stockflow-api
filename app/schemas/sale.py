@@ -6,7 +6,7 @@ from app.models.sale import PaymentMethod, SaleStatus
 
 
 class SaleItemCreate(BaseModel):
-    # empty = an item that is not registered ("item avulso"): it needs name and price
+    # empty = an item that is not registered ("item avulso"): the name tells later what was sold
     product_id: int | None = None
     variation_id: int | None = None
     quantity: int = Field(gt=0)
@@ -31,14 +31,17 @@ class SaleItemCreate(BaseModel):
 
             return self
 
+        if not self.name:
+            raise ValueError("An unregistered item needs a name.")
+
         if self.unit_price is None:
             raise ValueError("An unregistered item needs a price.")
 
         if self.is_gift:
             raise ValueError("An unregistered item cannot be a gift.")
 
-        if self.register_as_product and (not self.name or self.category_id is None):
-            raise ValueError("To register the item as a product, give a name and a category.")
+        if self.register_as_product and self.category_id is None:
+            raise ValueError("To register the item as a product, give a category.")
 
         return self
 

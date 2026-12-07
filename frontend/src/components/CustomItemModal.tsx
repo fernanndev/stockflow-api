@@ -52,13 +52,13 @@ export function CustomItemModal({ open, categories, onClose, onAdd }: CustomItem
             return
         }
 
-        if (!Number.isFinite(quantity) || quantity <= 0) {
-            setError("Informe a quantidade.")
+        if (!form.name.trim()) {
+            setError("Informe o nome do item, para saber depois o que foi vendido.")
             return
         }
 
-        if (form.registerAs && !form.name.trim()) {
-            setError("Para cadastrar como produto, dê um nome ao item.")
+        if (!Number.isFinite(quantity) || quantity <= 0) {
+            setError("Informe a quantidade.")
             return
         }
 
@@ -102,13 +102,14 @@ export function CustomItemModal({ open, categories, onClose, onAdd }: CustomItem
 
                 <div>
                     <label htmlFor="custom-name" className="ui-label">
-                        Descrição (opcional)
+                        Nome do item
                     </label>
                     <input
                         id="custom-name"
                         type="text"
                         maxLength={150}
                         placeholder="Ex.: Meia esportiva"
+                        required
                         value={form.name}
                         onChange={(e) => change({ name: e.target.value })}
                         className="ui-input w-full"

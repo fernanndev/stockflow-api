@@ -71,7 +71,7 @@ function toCents(value: number): number {
 }
 
 function lineName(line: ItemLine): string {
-    return line.product?.name ?? (line.custom?.name || "Item avulso")
+    return line.product?.name ?? line.custom?.name ?? ""
 }
 
 function defaultVariationId(product: Product): number {
@@ -539,7 +539,7 @@ export function NewSalePage() {
                     ...(line.product
                         ? { product_id: line.product.id, variation_id: line.variationId }
                         : {
-                              name: line.custom?.name || undefined,
+                              name: line.custom?.name,
                               unit_cost: line.custom?.cost.trim()
                                   ? toNumber(line.custom.cost)
                                   : undefined,

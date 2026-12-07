@@ -29,11 +29,14 @@ def test_an_unregistered_item_is_sold_without_touching_the_stock(client, auth_he
     assert line["unit_cost"] is None
 
 
-def test_an_item_without_a_name_is_called_item_avulso(client, auth_headers):
-    response = post_sale(client, auth_headers, [{"quantity": 1, "unit_price": 10.0}], payments=[pay(10.0)])
+def test_an_unregistered_item_needs_a_name(client, auth_headers):
+    for name in (None, "", "   "):
+        item = {"quantity": 1, "unit_price": 10.0}
 
-    assert response.status_code == 201
-    assert response.json()["items"][0]["product_name"] == "Item avulso"
+        if name is not None:
+            item["name"] = name
+
+        assert post_sale(client, auth_headers, [item]).status_code == 422
 
 
 def test_the_cost_of_an_unregistered_item_is_optional(client, auth_headers):
