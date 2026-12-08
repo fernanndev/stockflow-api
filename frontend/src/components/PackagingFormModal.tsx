@@ -27,7 +27,7 @@ interface FormState {
 const inputClass = "ui-input w-full"
 const labelClass = "ui-label"
 
-const MAX_IMAGE_SIZE = 5 * 1024 * 1024
+const MAX_IMAGE_SIZE = 8 * 1024 * 1024
 const ACCEPTED_TYPES = ["image/jpeg", "image/png", "image/webp"]
 
 function currentTotal(packaging: Packaging): string {
@@ -139,7 +139,7 @@ export function PackagingFormModal({
         }
 
         if (file.size > MAX_IMAGE_SIZE) {
-            setError("A imagem deve ter no máximo 5 MB.")
+            setError("A imagem deve ter no máximo 8 MB.")
             return
         }
 

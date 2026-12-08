@@ -15,7 +15,7 @@ import {
     themeVariables,
 } from "../utils/theme"
 
-const MAX_LOGO_BYTES = 5 * 1024 * 1024
+const MAX_LOGO_BYTES = 8 * 1024 * 1024
 const HEX = /^#[0-9a-fA-F]{6}$/
 
 interface Draft {
@@ -148,7 +148,7 @@ export function StoreSettingsPage() {
         setLogoError(null)
 
         if (file.size > MAX_LOGO_BYTES) {
-            setLogoError("A imagem é grande demais. O limite é 5 MB.")
+            setLogoError("A imagem é grande demais. O limite é 8 MB.")
             return
         }
 
@@ -161,7 +161,7 @@ export function StoreSettingsPage() {
             const detail = axios.isAxiosError(err) ? err.response?.data?.detail : null
             setLogoError(
                 typeof detail === "string"
-                    ? "Envie uma imagem JPG, PNG ou WebP de até 5 MB."
+                    ? "Envie uma imagem JPG, PNG ou WebP de até 8 MB."
                     : "Não foi possível enviar a logo. Tente novamente.",
             )
         } finally {
@@ -263,7 +263,7 @@ export function StoreSettingsPage() {
                                 </div>
                             </div>
                             <p className="mt-2 text-xs text-slate-500">
-                                JPG, PNG ou WebP, até 5 MB. Uma imagem quadrada ou horizontal,
+                                JPG, PNG ou WebP, até 8 MB. Uma imagem quadrada ou horizontal,
                                 de preferência PNG com fundo transparente, fica melhor no topo.
                                 A logo é salva assim que você a envia.
                             </p>
