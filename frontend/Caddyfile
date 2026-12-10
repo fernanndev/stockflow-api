@@ -25,10 +25,6 @@
 	@assets path /assets/*
 	header @assets Cache-Control "public, max-age=31536000, immutable"
 
-	# a photo never changes either: a new upload always gets a new random name
-	@photos path /api/uploads/*
-	header @photos Cache-Control "public, max-age=31536000, immutable"
-
 	header {
 		X-Content-Type-Options nosniff
 		X-Frame-Options SAMEORIGIN
