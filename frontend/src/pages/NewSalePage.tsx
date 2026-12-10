@@ -9,6 +9,7 @@ import { getVariationTypes } from "../api/variationTypes"
 import { createSale } from "../api/sales"
 import { getCustomers } from "../api/customers"
 
+import { Icon } from "../components/Icon"
 import { Pagination } from "../components/Pagination"
 import { SaleProductCard } from "../components/SaleProductCard"
 import { SaleVariationPicker } from "../components/SaleVariationPicker"
@@ -81,6 +82,9 @@ function defaultVariationId(product: Product): number {
 
 const PAGE_SIZE = 12
 
+// how long cost and profit stay on the screen after the seller asks to see them
+const PROFIT_VISIBLE_MS = 15000
+
 function chipClass(active: boolean): string {
     return `shrink-0 rounded-full border px-4 py-1.5 text-sm font-medium transition ${
         active
@@ -111,6 +115,8 @@ export function NewSalePage() {
     const [customer, setCustomer] = useState<Customer | null>(null)
     const [showCustomerForm, setShowCustomerForm] = useState(false)
     const [showCustomItem, setShowCustomItem] = useState(false)
+    // cost and profit are hidden: the screen is often in sight of the customers
+    const [showProfit, setShowProfit] = useState(false)
 
     // a discount on the whole sale (loyalty benefit, first purchase, a deal with the customer)
     const [discountMode, setDiscountMode] = useState<"percent" | "amount">("percent")
@@ -126,6 +132,14 @@ export function NewSalePage() {
 
     const [scanMessage, setScanMessage] = useState<{ ok: boolean; text: string } | null>(null)
     const searchRef = useRef<HTMLInputElement>(null)
+
+    // cost and profit hide again by themselves, in case the seller forgets to
+    useEffect(() => {
+        if (!showProfit) return
+
+        const timer = setTimeout(() => setShowProfit(false), PROFIT_VISIBLE_MS)
+        return () => clearTimeout(timer)
+    }, [showProfit])
 
     // the scan feedback disappears by itself
     useEffect(() => {
@@ -1136,26 +1150,44 @@ export function NewSalePage() {
                         {/* Summary + finish button, always visible at the bottom of the panel */}
                         <div className="space-y-3 border-t border-slate-100 p-4">
                             <dl className="space-y-1 text-sm">
-                                <div className="flex justify-between">
-                                    <dt className="text-slate-500">Custo</dt>
-                                    <dd className="tabular-nums text-slate-700">
-                                        {costKnown ? formatCurrency(costCents / 100) : "—"}
+                                <div className="flex items-center justify-between">
+                                    <dt className="text-slate-500">Custo e lucro</dt>
+                                    <dd>
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowProfit((current) => !current)}
+                                            aria-pressed={showProfit}
+                                            className="-my-1 flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-slate-500 transition hover:bg-slate-100 hover:text-slate-700"
+                                        >
+                                            <Icon name={showProfit ? "eyeOff" : "eye"} className="h-4 w-4" />
+                                            {showProfit ? "Ocultar" : "Mostrar"}
+                                        </button>
                                     </dd>
                                 </div>
-                                <div className="flex justify-between">
-                                    <dt className="text-slate-500">Lucro estimado</dt>
-                                    <dd
-                                        className={`font-medium tabular-nums ${
-                                            !costKnown
-                                                ? "text-slate-400"
-                                                : profitCents >= 0
-                                                  ? "text-emerald-700"
-                                                  : "text-red-700"
-                                        }`}
-                                    >
-                                        {costKnown ? formatCurrency(profitCents / 100) : "Sem custo"}
-                                    </dd>
-                                </div>
+                                {showProfit && (
+                                    <>
+                                        <div className="flex justify-between">
+                                            <dt className="text-slate-500">Custo</dt>
+                                            <dd className="tabular-nums text-slate-700">
+                                                {costKnown ? formatCurrency(costCents / 100) : "—"}
+                                            </dd>
+                                        </div>
+                                        <div className="flex justify-between">
+                                            <dt className="text-slate-500">Lucro estimado</dt>
+                                            <dd
+                                                className={`font-medium tabular-nums ${
+                                                    !costKnown
+                                                        ? "text-slate-400"
+                                                        : profitCents >= 0
+                                                          ? "text-emerald-700"
+                                                          : "text-red-700"
+                                                }`}
+                                            >
+                                                {costKnown ? formatCurrency(profitCents / 100) : "Sem custo"}
+                                            </dd>
+                                        </div>
+                                    </>
+                                )}
                                 {discountCents > 0 && (
                                     <>
                                         <div className="flex justify-between border-t border-slate-100 pt-2">
@@ -1205,7 +1237,7 @@ export function NewSalePage() {
                                 )}
                             </dl>
 
-                            {!costKnown && items.length > 0 && (
+                            {showProfit && !costKnown && items.length > 0 && (
                                 <p className="text-xs text-slate-500">
                                     Algum produto está sem preço de custo, então o lucro não é
                                     calculado.

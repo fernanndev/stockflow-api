@@ -23,6 +23,8 @@ export type IconName =
     | "search"
     | "alert"
     | "trash"
+    | "eye"
+    | "eyeOff"
 
 // simple line icons (24x24), drawn with the current text color
 const PATHS: Record<IconName, string> = {
@@ -49,6 +51,8 @@ const PATHS: Record<IconName, string> = {
     search: "M11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14zM20 20l-3.5-3.5",
     alert: "M12 3l10 18H2zM12 10v5M12 18h.01",
     trash: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13",
+    eye: "M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
+    eyeOff: "M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6A17 17 0 0 0 2 12s3.6 7 10 7a9.7 9.7 0 0 0 4.4-1M9.9 9.9a3 3 0 0 0 4.2 4.2",
     palette: "M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.7 1.6-1.4 0-1-.8-1.3-.8-2.2 0-1 .8-1.6 1.8-1.6H17a4 4 0 0 0 4-4c0-4.4-4-8.8-9-8.8zM7.5 12h.01M9.5 8h.01M14.5 8h.01",
 }
 
